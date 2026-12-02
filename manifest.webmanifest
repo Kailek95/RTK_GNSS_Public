@@ -1,0 +1,11 @@
+{
+  "name": "Body – měření RTK",
+  "short_name": "Body",
+  "lang": "cs",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F5F0",
+  "theme_color": "#14201A",
+  "icons": [{ "src": "ikona.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

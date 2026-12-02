@@ -1,0 +1,22 @@
+// Service worker: uklada soubory aplikace, aby sla spustit bez signalu.
+// Mapove dlazdice ani jine cizi adresy neuklada (podminky sluzeb to nedovoluji hromadne).
+// Pri zmene souboru aplikace zvys cislo verze.
+const VERZE = 'body-v5';
+const SOUBORY = ['./', 'index.html', 'styl.css', 'ikona.svg', 'manifest.webmanifest',
+  'knihovny/leaflet/leaflet.js', 'knihovny/leaflet/leaflet.css',
+  'js/nmea.js', 'js/geo.js', 'js/jadro.js', 'js/zakladna.js', 'js/export.js', 'js/zdroj-sim.js', 'js/zdroj-ble.js', 'js/sklad.js',
+  'js/ui.js', 'js/ui-body.js', 'js/ui-zakladna.js', 'js/ui-mapa.js', 'js/ui-export.js'];
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(VERZE).then(function (c) { return c.addAll(SOUBORY); }).then(function () { return self.skipWaiting(); }));
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (k) {
+    return Promise.all(k.filter(function (n) { return n !== VERZE; }).map(function (n) { return caches.delete(n); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function (e) {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;   // cizi adresy nechava prohlizeci
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (r) { return r || fetch(e.request); }));
+});

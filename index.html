@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14201A">
+<title>Body – měření RTK</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikona.svg" type="image/svg+xml">
+<link rel="stylesheet" href="knihovny/leaflet/leaflet.css">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header class="hlava">
+  <h1>Body</h1>
+  <span id="zdrojStav" class="stitek">Nepřipojeno</span>
+</header>
+
+<main>
+  <!-- ========== Měření ========== -->
+  <section id="oknoMereni" class="okno" aria-labelledby="nadpisMereni">
+    <h2 id="nadpisMereni" class="skryte">Měření</h2>
+    <div id="fix" class="fix fix-nic" role="status" aria-live="polite">
+      <div id="fixText" class="fix-text">Bez dat</div>
+      <div id="fixPopis" class="fix-popis">Připoj rover nebo spusť simulaci na kartě Více.</div>
+    </div>
+    <dl class="hodnoty">
+      <div><dt>Šířka</dt><dd id="hSirka">–</dd></div>
+      <div><dt>Délka</dt><dd id="hDelka">–</dd></div>
+      <div><dt>Výška nadmořská</dt><dd id="hVyskaNm">–</dd></div>
+      <div><dt>Výška elipsoidická</dt><dd id="hVyskaEl">–</dd></div>
+      <div><dt>Družice</dt><dd id="hDruzice">–</dd></div>
+      <div><dt>Stáří korekcí</dt><dd id="hStari">–</dd></div>
+    </dl>
+    <div id="zakladna" class="zakladna">
+      <div>
+        <div id="zakladnaText" class="zakladna-text">Základna: zatím žádná data</div>
+        <div id="zakladnaPopis" class="zakladna-popis"></div>
+      </div>
+      <button id="zakladnaTlacitko" class="tl tl-zakladna" hidden>Rozhodnout</button>
+    </div>
+    <button id="zamerit" class="tl tl-hlavni" disabled>Zaměřit bod</button>
+    <p id="zameritDuvod" class="duvod" aria-live="polite"></p>
+    <p id="vytyckaInfo" class="duvod"></p>
+    <p id="ulozeno" class="ulozeno" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- ========== Mapa ========== -->
+  <section id="oknoMapa" class="okno okno-mapa" hidden aria-labelledby="nadpisMapa">
+    <h2 id="nadpisMapa" class="skryte">Mapa</h2>
+    <div class="mapa-volby">
+      <label for="podklad" class="skryte">Podklad</label>
+      <select id="podklad">
+        <option value="orto">Letecká mapa</option>
+        <option value="ztm">Základní mapa ČÚZK</option>
+        <option value="nic">Bez podkladu</option>
+      </select>
+      <label class="zatrzitko"><input type="checkbox" id="vrstvaKatastr"> Katastr</label>
+      <label class="zatrzitko"><input type="checkbox" id="vrstvaZakladny" checked> Základny</label>
+    </div>
+    <div id="mapa" class="mapa" role="application" aria-label="Mapa bodů"></div>
+    <p id="mapaZdroje" class="mapa-zdroje"></p>
+    <p id="mapaChyba" class="chyba" role="status"></p>
+    <div class="mapa-volby">
+      <button id="mapaRover" class="tl">Na rover</button>
+      <button id="mapaVse" class="tl">Na všechny body</button>
+    </div>
+    <p class="souhrn">Letecký snímek je méně přesný než měření. Platí souřadnice bodu, ne obrázek.</p>
+  </section>
+
+  <!-- ========== Body ========== -->
+  <section id="oknoBody" class="okno" hidden aria-labelledby="nadpisBody">
+    <h2 id="nadpisBody">Zaměřené body</h2>
+    <p id="bodySouhrn" class="souhrn"></p>
+    <ul id="bodySeznam" class="seznam"></ul>
+  </section>
+
+  <!-- ========== Základna ========== -->
+  <section id="oknoZakladna" class="okno" hidden aria-labelledby="nadpisZakladna">
+    <h2 id="nadpisZakladna">Základna</h2>
+    <div class="karta karta-zakladna">
+      <h3 id="zaklNadpis">Aktuální základna</h3>
+      <p id="zaklInfo" class="souhrn">Zatím žádná potvrzená základna.</p>
+      <div id="zaklUdaje" hidden>
+        <label for="zaklVyska">Výška antény nad značkou (m)</label>
+        <input id="zaklVyska" type="number" step="0.001" min="0" max="10" inputmode="decimal">
+        <label for="zaklPopis">Kde značka je</label>
+        <input id="zaklPopis" type="text" maxlength="120" autocomplete="off">
+        <button id="zaklUlozit" class="tl">Uložit údaje</button>
+        <button id="zaklExport" class="tl">Exportovat polohu</button>
+        <p id="zaklHlaska" class="souhrn" role="status"></p>
+      </div>
+    </div>
+
+    <h2>Určit polohu základny</h2>
+    <p id="odeslaniStav" class="upozorneni" role="status" hidden></p>
+
+    <div class="karta">
+      <h3>1. Zprůměrování na místě</h3>
+      <p class="souhrn">První měření na novém místě. Základna po zapnutí zprůměruje polohu sama; absolutní přesnost je kolem 1 m. Tlačítko spustí zprůměrování znovu.</p>
+      <button id="svinStart" class="tl">Spustit nové zprůměrování</button>
+    </div>
+
+    <div class="karta">
+      <h3>2. Načíst uloženou polohu</h3>
+      <p class="souhrn">Základna stojí na stejné značce jako dřív. Vyber exportovaný soubor a zadej dnešní výšku antény.</p>
+      <label for="souborPolohy">Soubor polohy (.json)</label>
+      <input id="souborPolohy" type="file" accept=".json,application/json">
+      <p id="souborInfo" class="souhrn"></p>
+      <label for="souborVyska">Dnešní výška antény nad značkou (m)</label>
+      <input id="souborVyska" type="number" step="0.001" min="0" max="10" inputmode="decimal">
+      <button id="souborPoslat" class="tl" disabled>Poslat základně</button>
+    </div>
+
+    <div class="karta">
+      <h3>3. Zpřesnit podle známého bodu</h3>
+      <p class="souhrn">V dosahu je geodetický bod se souřadnicemi v ETRS89. Rover ho zaměří a základna se o zjištěný rozdíl posune.</p>
+      <button id="znamyOtevrit" class="tl">Známý bod…</button>
+    </div>
+
+    <h2>Všechny základny</h2>
+    <ul id="zakladnySeznam" class="seznam"></ul>
+  </section>
+
+  <!-- ========== Více ========== -->
+  <section id="oknoVice" class="okno" hidden aria-labelledby="nadpisVice">
+    <h2 id="nadpisVice">Zdroj polohy</h2>
+    <div class="karta">
+      <h3>Rover přes Bluetooth</h3>
+      <p id="bleInfo" class="souhrn">Zapni rover a připoj se k zařízení „RTK-Rover“.</p>
+      <button id="blePripojit" class="tl">Připojit rover</button>
+    </div>
+    <div class="karta">
+      <h3>Simulace</h3>
+      <p class="souhrn">Zkouška aplikace bez roveru. Body se ukládají stejně jako při skutečném měření.</p>
+      <label for="scenar">Scénář</label>
+      <select id="scenar"></select>
+      <button id="simStart" class="tl">Spustit simulaci</button>
+    </div>
+    <button id="odpojit" class="tl tl-vedlejsi" disabled>Odpojit zdroj</button>
+    <p id="prijem" class="souhrn">Vět: 0 · chybných součtů: 0</p>
+
+    <h2>Nastavení</h2>
+    <div class="karta">
+      <label for="vytycka">Výška antény roveru nad špičkou výtyčky (m)</label>
+      <input id="vytycka" type="number" step="0.001" min="0" max="10" inputmode="decimal">
+      <p class="souhrn">Odečítá se od výšky každého nově zaměřeného bodu.</p>
+      <button id="vytyckaUlozit" class="tl">Uložit</button>
+    </div>
+
+    <h2>Export</h2>
+    <div class="karta">
+      <label class="zatrzitko"><input type="checkbox" id="expHistorie"> Přidat i nahrazená měření (historii)</label>
+      <button id="expCsv" class="tl">Stáhnout CSV</button>
+      <button id="expGeojson" class="tl">Stáhnout GeoJSON</button>
+      <button id="expZip" class="tl">Stáhnout ZIP s fotkami</button>
+      <p id="expHlaska" class="souhrn" role="status"></p>
+      <p class="souhrn">Souřadnice jsou v ETRS89 (šířka, délka, elipsoidická výška). Převod do S-JTSK aplikace nedělá.</p>
+    </div>
+
+    <h2>Data v tomto zařízení</h2>
+    <div class="karta">
+      <p id="skladInfo" class="souhrn"></p>
+      <button id="smazat" class="tl tl-nebezpecne">Smazat všechny body a základny</button>
+    </div>
+
+    <h2>O aplikaci</h2>
+    <div class="karta">
+      <p class="souhrn">Měření je orientační a neslouží k vytyčení hranic pozemků s právní platností.</p>
+      <p class="souhrn">Mapové podklady: Ortofoto ČR a Základní topografická mapa © ČÚZK; katastrální mapa ČÚZK – on-line,
+        <a href="https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-sitovych-sluzeb-CUZK.aspx" target="_blank" rel="noopener">podmínky poskytování síťových služeb ČÚZK</a>; Databáze bodových polí © ČÚZK. Mapová knihovna Leaflet.</p>
+    </div>
+  </section>
+</main>
+
+<nav class="lista" aria-label="Části aplikace">
+  <button data-okno="oknoMereni" class="aktivni" aria-current="page">Měření</button>
+  <button data-okno="oknoMapa">Mapa</button>
+  <button data-okno="oknoBody">Body</button>
+  <button data-okno="oknoZakladna">Základna</button>
+  <button data-okno="oknoVice">Více</button>
+</nav>
+
+<!-- ========== Potvrzení základny ========== -->
+<dialog id="dlgZakladna" aria-labelledby="dlgZakladnaNadpis">
+  <h2 id="dlgZakladnaNadpis">Nová poloha základny</h2>
+  <p id="dlgZakladnaText"></p>
+  <dl class="hodnoty hodnoty-dlg">
+    <div><dt>Šířka</dt><dd id="dlgSirka">–</dd></div>
+    <div><dt>Délka</dt><dd id="dlgDelka">–</dd></div>
+    <div><dt>Výška elipsoidická</dt><dd id="dlgVyska">–</dd></div>
+    <div><dt>Rozdíl</dt><dd id="dlgRozdil">–</dd></div>
+  </dl>
+  <p class="upozorneni">Dokud nerozhodneš, měření je zastavené.</p>
+  <button id="dlgPotvrdit" class="tl tl-zakladna tl-siroke">Založit základnu</button>
+  <button id="dlgOdlozit" class="tl tl-vedlejsi tl-siroke">Teď ne</button>
+</dialog>
+
+<!-- ========== Záznam bodu a znovuzaměření ========== -->
+<dialog id="dlgBod" aria-labelledby="dlgBodNadpis">
+  <h2 id="dlgBodNadpis">Nový bod</h2>
+  <div class="prubeh" role="progressbar" aria-label="Průběh měření" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prubeh"><div id="prubehPruh"></div></div>
+  <p id="prubehText" class="souhrn" aria-live="polite">Měřím…</p>
+  <p id="porovnani" class="upozorneni" hidden></p>
+  <form id="bodForm" method="dialog">
+    <div id="bodPole">
+      <label for="popisek">Popisek <span class="povinne">(povinný)</span></label>
+      <input id="popisek" type="text" maxlength="80" autocomplete="off">
+      <label for="poznamka">Poznámka</label>
+      <textarea id="poznamka" rows="2" maxlength="500"></textarea>
+      <div class="fotky" id="novyFotky"></div>
+      <div class="dvojice">
+        <label class="tl tl-soubor">Vyfotit<input id="novyFoto" type="file" accept="image/*" capture="environment" class="skryte"></label>
+        <label class="tl tl-soubor">Z galerie<input id="novyGalerie" type="file" accept="image/*" multiple class="skryte"></label>
+      </div>
+    </div>
+    <p id="bodChyba" class="chyba" role="alert"></p>
+    <button id="bodUlozit" type="submit" class="tl tl-hlavni tl-siroke" disabled>Uložit bod</button>
+    <button id="bodZnovu" type="button" class="tl tl-siroke" hidden>Měřit znovu</button>
+    <button id="bodZahodit" type="button" class="tl tl-vedlejsi tl-siroke">Zahodit</button>
+  </form>
+</dialog>
+
+<!-- ========== Detail bodu ========== -->
+<dialog id="dlgDetail" aria-labelledby="detNadpis">
+  <h2 id="detNadpis">Bod</h2>
+  <p id="detPoloha" class="souhrn"></p>
+  <label for="detPopisek">Popisek</label>
+  <input id="detPopisek" type="text" maxlength="80" autocomplete="off">
+  <label for="detPoznamka">Poznámka</label>
+  <textarea id="detPoznamka" rows="2" maxlength="500"></textarea>
+  <p id="detChyba" class="chyba" role="alert"></p>
+  <button id="detUlozit" class="tl tl-siroke">Uložit popisek</button>
+  <h3>Fotky</h3>
+  <div class="fotky" id="detFotky"></div>
+  <div class="dvojice">
+    <label class="tl tl-soubor">Vyfotit<input id="detFoto" type="file" accept="image/*" capture="environment" class="skryte"></label>
+    <label class="tl tl-soubor">Z galerie<input id="detGalerie" type="file" accept="image/*" multiple class="skryte"></label>
+  </div>
+  <h3>Měření</h3>
+  <ul id="detHistorie" class="seznam"></ul>
+  <button id="detZnovu" class="tl tl-hlavni tl-siroke">Zaměřit znovu</button>
+  <p id="detZnovuDuvod" class="duvod"></p>
+  <button id="detStanoviste" class="tl tl-siroke">Použít jako stanoviště základny</button>
+  <button id="detZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Fotka ========== -->
+<dialog id="dlgFotka" aria-label="Fotka">
+  <img id="fotkaObr" alt="Fotka bodu" class="fotka-velka">
+  <button id="fotkaSmazat" class="tl tl-nebezpecne tl-siroke">Smazat fotku</button>
+  <button id="fotkaZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Navázání základen ========== -->
+<dialog id="dlgNavazani" aria-labelledby="navNadpis">
+  <h2 id="navNadpis">Navázání základen</h2>
+  <p id="navText" class="souhrn"></p>
+  <ul id="navBody" class="seznam"></ul>
+  <p id="navVysledek" class="upozorneni"></p>
+  <p id="navChyba" class="chyba" role="alert"></p>
+  <button id="navUlozit" class="tl tl-zakladna tl-siroke">Uložit navázání</button>
+  <button id="navZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Známý bod ========== -->
+<dialog id="dlgZnamy" aria-labelledby="znNadpis">
+  <h2 id="znNadpis">Známý bod</h2>
+  <p class="souhrn">Souřadnice musí být v ETRS89. Lomové body parcel z katastru se nehodí, jsou málo přesné. Před měřením ověř v geodetických údajích a na místě, že značka existuje.</p>
+  <button id="znNacist" class="tl tl-siroke">Načíst body z Databáze bodových polí</button>
+  <p id="znStav" class="souhrn" role="status"></p>
+  <ul id="znSeznam" class="seznam"></ul>
+  <label for="znOznaceni">Označení bodu</label>
+  <input id="znOznaceni" type="text" maxlength="60" autocomplete="off">
+  <label for="znSirka">Šířka B (°)</label>
+  <input id="znSirka" type="number" step="0.00000001" inputmode="decimal">
+  <label for="znDelka">Délka L (°)</label>
+  <input id="znDelka" type="number" step="0.00000001" inputmode="decimal">
+  <label for="znVyska">Elipsoidická výška HEL (m)</label>
+  <input id="znVyska" type="number" step="0.001" inputmode="decimal">
+  <button id="znMerit" class="tl tl-hlavni tl-siroke">Zaměřit rover na značce</button>
+  <div class="prubeh" id="znPrubeh"><div id="znPruh"></div></div>
+  <p id="znVysledek" class="upozorneni" role="status" hidden></p>
+  <label class="zatrzitko"><input type="checkbox" id="znPrepocet" checked> Přepočítat stejnou opravou body změřené s dosavadní základnou</label>
+  <p id="znChyba" class="chyba" role="alert"></p>
+  <button id="znPoslat" class="tl tl-zakladna tl-siroke" disabled>Poslat opravenou polohu základně</button>
+  <button id="znZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<script src="knihovny/leaflet/leaflet.js"></script>
+<script src="js/nmea.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/jadro.js"></script>
+<script src="js/zakladna.js"></script>
+<script src="js/export.js"></script>
+<script src="js/zdroj-sim.js"></script>
+<script src="js/zdroj-ble.js"></script>
+<script src="js/sklad.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ui-body.js"></script>
+<script src="js/ui-zakladna.js"></script>
+<script src="js/ui-mapa.js"></script>
+<script src="js/ui-export.js"></script>
+<script>RTK.app.start();</script>
+</body>
+</html>
