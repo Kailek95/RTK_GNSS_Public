@@ -2,9 +2,18 @@
 
 RTK GNSS znamená Real-Time Kinematic Global Navigation Satellite System (česky kinematické určování polohy v reálném čase pomocí globálních navigačních družicových systémů). Jde o metodu zpřesňování satelitní navigace na úroveň centimetrů v reálném čase.
 
-Tento repozitář obsahuje webovou aplikaci **Body** pro zaměřování bodů podomácku postaveným přijímačem RTK. Slouží jen k jejímu vystavení přes GitHub Pages.
+Tento repozitář obsahuje podomácku postavenou sestavu pro zaměřování bodů: firmware základny a roveru, popis hardwaru a webovou aplikaci **Body**, která běží přímo odtud přes GitHub Pages.
 
-## Spuštění
+## Obsah
+
+| Co | Kde |
+| --- | --- |
+| Aplikace Body | kořen repozitáře (`index.html`, `js/`, `knihovny/`) |
+| Firmware roveru (ESP32) | [`firmware/rover/`](firmware/rover/) |
+| Firmware základny (ESP8266) | [`firmware/zakladna/`](firmware/zakladna/) |
+| Součástky, zapojení a zprovoznění | [`docs/hardware.md`](docs/hardware.md) |
+
+## Spuštění aplikace
 
 Otevři v Chrome na Androidu nebo na počítači:
 
@@ -18,6 +27,7 @@ Otevři v Chrome na Androidu nebo na počítači:
 
 - Stav RTK fixu, poloha a vzdálenost od základny
 - Zaměření bodu průměrem z 15 s, s popiskem, poznámkou a fotkami
+- Projekty s vlastními body a základnami; export jde znovu naimportovat
 - Základny s označením B1, B2…; nová základna se založí jen po potvrzení uživatele
 - Znovuzaměření bodu s porovnáním a historií
 - Tři způsoby určení polohy základny a navázání základen přes společné body
@@ -27,6 +37,10 @@ Otevři v Chrome na Androidu nebo na počítači:
 ## Soukromí
 
 Body, fotky a polohy základen se ukládají jen v prohlížeči zařízení, na kterém aplikaci používáš. Aplikace je nikam neodesílá. Ze sítě načítá jen mapové dlaždice a na vyžádání seznam geodetických bodů ze služeb ČÚZK.
+
+## Stav
+
+Spojení základna → rover → aplikace je vyzkoušené na skutečných deskách ve zkušebním režimu bez GNSS modulů. Provoz s moduly LG290P zatím vyzkoušený není; podrobnosti v [`docs/hardware.md`](docs/hardware.md).
 
 ## Upozornění
 

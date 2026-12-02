@@ -12,7 +12,7 @@
 </head>
 <body>
 <header class="hlava">
-  <h1>Body</h1>
+  <h1>Body <span id="projektNazev" class="projekt-nazev"></span></h1>
   <span id="zdrojStav" class="stitek">Nepřipojeno</span>
 </header>
 
@@ -42,6 +42,7 @@
     <button id="zamerit" class="tl tl-hlavni" disabled>Zaměřit bod</button>
     <p id="zameritDuvod" class="duvod" aria-live="polite"></p>
     <p id="vytyckaInfo" class="duvod"></p>
+    <p id="uchovaniVarovani" class="duvod"></p>
     <p id="ulozeno" class="ulozeno" role="status" aria-live="polite"></p>
   </section>
 
@@ -124,7 +125,23 @@
 
   <!-- ========== Více ========== -->
   <section id="oknoVice" class="okno" hidden aria-labelledby="nadpisVice">
-    <h2 id="nadpisVice">Zdroj polohy</h2>
+    <h2 id="nadpisVice">Projekt</h2>
+    <div class="karta">
+      <label for="projNazev">Název otevřeného projektu</label>
+      <input id="projNazev" type="text" maxlength="60" autocomplete="off">
+      <button id="projPrejmenovat" class="tl">Přejmenovat</button>
+      <h3 class="odsazeny">Všechny projekty</h3>
+      <ul id="projSeznam" class="seznam"></ul>
+      <label for="projNovy">Nový projekt</label>
+      <input id="projNovy" type="text" maxlength="60" autocomplete="off" placeholder="Název, například Zahrada">
+      <button id="projZalozit" class="tl">Založit a otevřít</button>
+      <label for="projImport">Importovat projekt ze zálohy (ZIP z exportu)</label>
+      <input id="projImport" type="file" accept=".zip,.json,application/zip,application/json">
+      <p id="projHlaska" class="souhrn" role="status"></p>
+      <p class="souhrn">Každý projekt má vlastní body, základny, fotky a číslování od P1 a B1. Import vždy založí nový projekt, do otevřeného nic nepřidává.</p>
+    </div>
+
+    <h2>Zdroj polohy</h2>
     <div class="karta">
       <h3>Rover přes Bluetooth</h3>
       <p id="bleInfo" class="souhrn">Zapni rover a připoj se k zařízení „RTK-Rover“.</p>
@@ -158,10 +175,13 @@
       <p class="souhrn">Souřadnice jsou v ETRS89 (šířka, délka, elipsoidická výška). Převod do S-JTSK aplikace nedělá.</p>
     </div>
 
-    <h2>Data v tomto zařízení</h2>
+    <h2>Data otevřeného projektu</h2>
     <div class="karta">
       <p id="skladInfo" class="souhrn"></p>
-      <button id="smazat" class="tl tl-nebezpecne">Smazat všechny body a základny</button>
+      <p id="uchovaniInfo" class="souhrn"></p>
+      <button id="ukoncit" class="tl tl-hlavni">Ukončit projekt: stáhnout ZIP a smazat</button>
+      <p id="ukoncitHlaska" class="souhrn" role="status"></p>
+      <button id="smazat" class="tl tl-nebezpecne">Smazat projekt bez exportu</button>
     </div>
 
     <h2>O aplikaci</h2>
@@ -252,6 +272,17 @@
   <button id="fotkaZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
 </dialog>
 
+<!-- ========== Uplynula doba uchování dat ========== -->
+<dialog id="dlgVyprselo" aria-labelledby="vypNadpis">
+  <h2 id="vypNadpis">Data jsou starší než 7 dní</h2>
+  <p id="vypText"></p>
+  <p class="upozorneni">Data se mažou 7 dní po posledním měření. Co se smaže, nejde vrátit.</p>
+  <button id="vypZip" class="tl tl-hlavni tl-siroke">Stáhnout ZIP a smazat</button>
+  <button id="vypSmazat" class="tl tl-nebezpecne tl-siroke">Smazat bez exportu</button>
+  <button id="vypOdlozit" class="tl tl-vedlejsi tl-siroke">Ponechat dalších 7 dní</button>
+  <p id="vypHlaska" class="souhrn" role="status"></p>
+</dialog>
+
 <!-- ========== Navázání základen ========== -->
 <dialog id="dlgNavazani" aria-labelledby="navNadpis">
   <h2 id="navNadpis">Navázání základen</h2>
@@ -296,11 +327,13 @@
 <script src="js/zdroj-sim.js"></script>
 <script src="js/zdroj-ble.js"></script>
 <script src="js/sklad.js"></script>
+<script src="js/projekty.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/ui-body.js"></script>
 <script src="js/ui-zakladna.js"></script>
 <script src="js/ui-mapa.js"></script>
 <script src="js/ui-export.js"></script>
+<script src="js/ui-projekty.js"></script>
 <script>RTK.app.start();</script>
 </body>
 </html>

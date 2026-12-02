@@ -305,17 +305,33 @@
       app.kresli();
     });
 
-    $('smazat').addEventListener('click', async function () {
-      if (!window.confirm('Opravdu smazat všechny body, fotky a základny v tomto zařízení? Nejde to vrátit.')) return;
-      if (app.ukladaSe) await app.sklad.smazVse();
-      location.reload();
+    $('smazat').addEventListener('click', function () {
+      if (window.confirm('Opravdu smazat projekt „' + app.projekt.nazev + '“ se všemi body, fotkami a základnami bez exportu? Nejde to vrátit.')) app.smazProjekt();
     });
   }
 
+  // Smaze otevreny projekt i s daty a otevre jiny; kdyz zadny nezbyl, zalozi prazdny.
+  app.smazProjekt = async function () {
+    if (app.ukladaSe) {
+      app.sklad.zavri();
+      await app.projekty.smaz(app.projekt.id);
+      if (!app.projekty.seznam.length) await app.projekty.zaloz('');
+      await app.projekty.nastavAktualni(app.projekty.seznam[0].id);
+    }
+    location.reload();
+  };
+
   app.start = async function () {
     let stav = {}, trvale = null;
-    app.sklad = new R.sklad.Sklad();
-    try { await app.sklad.otevri(); stav = await app.sklad.nacti(); app.pocetFotek = await app.sklad.pocetFotek(); } catch (e) { app.ukladaSe = false; }
+    app.projekty = new R.projekty.Projekty();
+    try {
+      await app.projekty.otevri(); await app.projekty.nacti();
+      app.projekt = app.projekty.aktualni();
+      app.sklad = new R.sklad.Sklad(app.projekt.db);
+      await app.sklad.otevri(); stav = await app.sklad.nacti(); app.pocetFotek = await app.sklad.pocetFotek();
+    } catch (e) { app.ukladaSe = false; app.projekt = app.projekt || { id: '', nazev: 'bez úložiště', db: '' }; }
+    $('projektNazev').textContent = app.projekt.nazev;
+    document.title = 'Body – ' + app.projekt.nazev;
     try { if (navigator.storage && navigator.storage.persist) trvale = await navigator.storage.persist(); } catch (e) { /* neni k dispozici */ }
     app.jadro = new R.jadro.Jadro(stav, function (kam, co) {
       if (app.ukladaSe) app.sklad.uloz(kam, co).catch(function () { app.ukladaSe = false; });
@@ -327,7 +343,7 @@
     app.poZmene.push(function () {
       app.jadro.pocetFotek = app.pocetFotek;
       $('skladInfo').textContent = (app.ukladaSe ? '' : 'POZOR: úložiště není dostupné, data po zavření zmizí. ') +
-        'Bodů: ' + app.jadro.body.length + ', základen: ' + app.jadro.zakladny.length + '. ' +
+        'Projekt „' + app.projekt.nazev + '“: bodů ' + app.jadro.body.length + ', základen ' + app.jadro.zakladny.length + '. ' +
         (trvale === true ? 'Úložiště je trvalé.' : 'Prohlížeč může data při nedostatku místa smazat, po měření udělej export.');
     });
     app.zmena();

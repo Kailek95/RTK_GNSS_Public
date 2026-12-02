@@ -1,11 +1,11 @@
 // Mapa: podklady, katastr, body, zakladny, poloha roveru. Knihovna Leaflet je pribalena v knihovny/leaflet.
-// Licence podkladu viz .agent/pravidla.md: zdroje musi byt na mape stale videt, zadne hromadne stahovani dlazdic.
+// Podminky podkladu: zdroje musi byt na mape stale videt, zadne hromadne stahovani dlazdic.
 (function () {
   'use strict';
   const R = window.RTK, app = R.app, $ = app.$;
   const PODMINKY = 'https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-sitovych-sluzeb-CUZK.aspx';
   // Adresy dlazdic. Ortofoto: sluzba ArcGIS CUZK ve Web Mercator. Katastr: WMTS CUZK v merit. rade Google Maps
-  // (KN = cerna kresba, KN_I = bila kresba pro leteckou mapu). Sablona adresy katastru je z dokumentu GetCapabilities (tools/external): styl default, sada dlazdic = nazev vrstvy, urovne 0-25.
+  // (KN = cerna kresba, KN_I = bila kresba pro leteckou mapu). Sablona adresy katastru je z dokumentu GetCapabilities sluzby: styl default, sada dlazdic = nazev vrstvy, urovne 0-25.
   const ORTO = 'https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}';
   // Zakladni topograficka mapa CUZK ve Web Mercator: mapa s nazvy obci, funguje i ze stranky otevrene ze souboru.
   const ZTM = 'https://ags.cuzk.gov.cz/arcgis1/rest/services/ZTM_WM/MapServer/tile/{z}/{y}/{x}';

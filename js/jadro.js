@@ -1,6 +1,6 @@
 // Jadro aplikace: rozpoznani zakladny, potvrzovani, prumerovani bodu, prideleni ID.
 // Nesaha na prohlizec ani na uloziste; cas dostava zvenku. Testuje se v Node (app/test/test.js).
-// Zavazna pravidla jsou v .agent/pravidla.md.
+// Zakladna se nikdy nezaklada sama: nova i znama se potvrzuje, do te doby je mereni zastavene.
 (function (root) {
   'use strict';
   const geo = (typeof require !== 'undefined') ? require('./geo.js') : root.RTK.geo;
@@ -10,6 +10,7 @@
   const MIN_VZORKU = 25;        // nejmene vzorku s fixem (5 s), jinak se bod neulozi
   const STARI_DAT = 2000;       // ms: starsi poloha se bere jako vypadek dat
   const KVALITA_FIX = 4;
+  const DOBA_UCHOVANI = 7 * 86400000;   // ms: tak dlouho po poslednim mereni zustavaji data v zarizeni
   const PRAH_OVERENI = 0.01;    // m: shoda vysilane polohy s polohou odeslanou zakladne
   const PRAH_POSUN = 0.10;      // m: posun pri znovuzamereni, na ktery aplikace upozorni
   const PRAH_NESHODA = 0.03;    // m: neshoda spolecnych bodu pri navazani zakladen
@@ -345,6 +346,21 @@
     this.uloz('zakladny', z);
   };
 
+  // Jak dlouho jeste data v zarizeni zustanou. Pocita se od posledniho mereni (bez mereni od posledniho potvrzeni zakladny),
+  // pripadne od odkladu, ktery uzivatel potvrdil. Jadro samo nic nemaze, jen hlasi stav.
+  Jadro.prototype.uchovani = function (ted) {
+    let posl = 0;
+    this.mereni.forEach(function (m) { posl = Math.max(posl, Date.parse(m.cas) || 0); });
+    if (!posl) this.zakladny.forEach(function (z) { posl = Math.max(posl, Date.parse(z.potvrzena) || 0); });
+    if (!posl) return { prazdno: true, vyprselo: false, zbyvaDni: null, posledni: null };
+    const od = Math.max(posl, this.meta.odklad ? Date.parse(this.meta.odklad) || 0 : 0), zbyva = od + DOBA_UCHOVANI - ted;
+    return { prazdno: false, vyprselo: zbyva <= 0, zbyvaDni: Math.max(0, Math.ceil(zbyva / 86400000)), posledni: new Date(posl).toISOString() };
+  };
+  Jadro.prototype.odlozSmazani = function (ted) {
+    this.meta.odklad = new Date(ted).toISOString();
+    this.uloz('meta', this.meta);
+  };
+
   // Vzdalenost roveru od aktualni zakladny v metrech, nebo null.
   Jadro.prototype.vzdalenostOdZakladny = function () {
     const z = this.aktualni(), g = this.gga;
@@ -352,7 +368,7 @@
     return geo.vzdalenost(z, geo.geoNaEcef(g.lat, g.lon, g.vyskaEl));
   };
 
-  const api = { Jadro: Jadro, PRAH_POSUN: PRAH_POSUN, PRAH_NESHODA: PRAH_NESHODA, PRAH_OVERENI: PRAH_OVERENI, PRAH_ZAKLADNA: PRAH_ZAKLADNA, DOBA_PRUMERU: DOBA_PRUMERU, MIN_VZORKU: MIN_VZORKU, STARI_DAT: STARI_DAT };
+  const api = { Jadro: Jadro, DOBA_UCHOVANI: DOBA_UCHOVANI, PRAH_POSUN: PRAH_POSUN, PRAH_NESHODA: PRAH_NESHODA, PRAH_OVERENI: PRAH_OVERENI, PRAH_ZAKLADNA: PRAH_ZAKLADNA, DOBA_PRUMERU: DOBA_PRUMERU, MIN_VZORKU: MIN_VZORKU, STARI_DAT: STARI_DAT };
   root.RTK = root.RTK || {};
   root.RTK.jadro = api;
   if (typeof module !== 'undefined') module.exports = api;

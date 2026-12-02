@@ -1,4 +1,4 @@
-// Skutecny rover pres Web Bluetooth (sluzba Nordic UART). Rozhrani viz docs/protokol.md.
+// Skutecny rover pres Web Bluetooth (sluzba Nordic UART). Popis rozhrani: docs/hardware.md.
 (function (root) {
   'use strict';
   const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';

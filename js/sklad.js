@@ -1,9 +1,10 @@
 // Uloziste v telefonu (IndexedDB). Sklady: zakladny, body, mereni, fotky, meta.
 (function (root) {
   'use strict';
-  const NAZEV = 'rtk-body', VERZE = 2, SKLADY = ['zakladny', 'body', 'mereni', 'fotky'];
+  const VERZE = 2, SKLADY = ['zakladny', 'body', 'mereni', 'fotky'];
 
-  function Sklad() { this.db = null; }
+  // nazev = databaze jednoho projektu (viz projekty.js). Prvni projekt pouziva puvodni nazev 'rtk-body'.
+  function Sklad(nazev) { this.db = null; this.nazev = nazev || 'rtk-body'; }
 
   function slib(pozadavek) {
     return new Promise(function (ok, chyba) {
@@ -16,7 +17,7 @@
     const ja = this;
     return new Promise(function (ok, chyba) {
       if (typeof indexedDB === 'undefined') return chyba(new Error('Prohlížeč nemá IndexedDB.'));
-      const r = indexedDB.open(NAZEV, VERZE);
+      const r = indexedDB.open(ja.nazev, VERZE);
       r.onupgradeneeded = function (e) {
         const db = r.result, t = r.transaction;
         if (e.oldVersion < 1) {
@@ -58,8 +59,8 @@
   };
 
   // ---------- fotky: { klic, bod, cas, data (Blob JPEG) }
-  Sklad.prototype.pridejFotku = function (bod, data) {
-    return slib(this.db.transaction('fotky', 'readwrite').objectStore('fotky').add({ bod: bod, cas: new Date().toISOString(), data: data }));
+  Sklad.prototype.pridejFotku = function (bod, data, cas) {
+    return slib(this.db.transaction('fotky', 'readwrite').objectStore('fotky').add({ bod: bod, cas: cas || new Date().toISOString(), data: data }));
   };
   Sklad.prototype.fotkyBodu = function (bod) { return slib(this.db.transaction('fotky').objectStore('fotky').index('bod').getAll(bod)); };
   Sklad.prototype.smazFotku = function (klic) { return slib(this.db.transaction('fotky', 'readwrite').objectStore('fotky').delete(klic)); };
@@ -68,6 +69,8 @@
     (await this.vse('fotky')).forEach(function (f) { ven[f.bod] = (ven[f.bod] || 0) + 1; });
     return ven;
   };
+
+  Sklad.prototype.zavri = function () { if (this.db) { this.db.close(); this.db = null; } };
 
   Sklad.prototype.smazVse = function () {
     const t = this.db.transaction(SKLADY.concat('meta'), 'readwrite');

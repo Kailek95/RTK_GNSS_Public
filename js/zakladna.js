@@ -1,5 +1,5 @@
 // Vypocty kolem polohy zakladny: soubor polohy, prikazy pro modul, oprava podle znameho bodu.
-// Format souboru a prikazy viz docs/protokol.md. Testuje se v Node.
+// Format souboru polohy: { id, znacka [X,Y,Z ECEF], vyska_anteny, sirka, delka, vyska, zpusob, znamy_bod, cas, popis }.
 (function (root) {
   'use strict';
   const uzel = typeof require !== 'undefined';

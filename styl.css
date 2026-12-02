@@ -106,3 +106,6 @@ input[type=number], input[type=file] { font: inherit; width: 100%; min-height: 4
 a { color: #1D4ED8; }
 
 [hidden] { display: none !important; }
+
+.projekt-nazev { font-weight: 400; font-size: 15px; opacity: .85; margin-left: 6px; }
+.odsazeny { margin-top: 16px; }
