@@ -40,7 +40,7 @@ Body, fotky a polohy základen se ukládají jen v prohlížeči zařízení, na
 
 ## Stav
 
-Spojení základna → rover → aplikace je vyzkoušené na skutečných deskách ve zkušebním režimu bez GNSS modulů. Provoz s moduly LG290P zatím vyzkoušený není; podrobnosti v [`docs/hardware.md`](docs/hardware.md).
+Spojení základna → rover → aplikace je vyzkoušené na skutečných deskách ve zkušebním režimu bez GNSS modulů. Provoz s moduly LG290P zatím vyzkoušený není. Připravuje se sestava s externími anténami a delším dosahem; podrobnosti v [`docs/hardware.md`](docs/hardware.md).
 
 ## Upozornění
 

@@ -120,6 +120,35 @@ Tím je ověřené rádio i Bluetooth dřív, než připojíš moduly.
 
 Polohu základny jde později zadat přesně z aplikace (karta Základna): načtením uložené polohy nebo zpřesněním podle geodetického bodu.
 
+## Připravovaná sestava s dlouhým dosahem
+
+Rádio ESP-NOW s anténami na deskách má krátký dosah. Chystá se proto druhá sestava, kde jsou na obou stranách desky ESP32 s konektorem pro externí anténu a rádio běží v režimu Long Range. Firmware pro ni je napsaný, ale zatím není přeložený ani vyzkoušený, proto v repozitáři není. Přibude sem, až projde zkouškou na deskách.
+
+| Kus | Součástka | Poznámka |
+| --- | --- | --- |
+| 2 | LaskaKit ESP32-DEVKit V3.0, varianta IPEX | základna a rover; USB-C s převodníkem, nabíjení Li-Pol článku |
+| 2 | Pigtail U.FL/IPEX1 → SMA Female, 15 cm | konektor SMA se šroubuje do stěny krabice |
+| 1 | Anténa 2,4 GHz, 5 dBi, 19 cm, SMA Male | základna |
+| 1–2 | Anténa 2,4 GHz, 3 dBi, 11,5 cm, SMA Male | rover |
+| 2 | Instalační krabice ABS IP65 100 × 100 × 75 mm | pro každou jednotku jedna |
+| 2 | Powerbanka | napájí desku ESP32 i modul LG290P |
+
+Plánované zapojení (na této desce je na GPIO17 tlačítko, proto se vysílá přes GPIO27):
+
+| LG290P | ESP32 základna | ESP32 rover |
+| --- | --- | --- |
+| TXD2 | GPIO16 | – |
+| TXD3 | – | GPIO16 |
+| RXD2 | GPIO27 | GPIO27 |
+| GND | GND | GND |
+
+Poznámky:
+
+- Desku s konektorem pro anténu nezapínej bez připojené antény.
+- Anténa s vyšším ziskem zvyšuje vyzářený výkon; hlídej limit pro pásmo 2,4 GHz a případně sniž vysílací výkon ve firmwaru.
+- Modul LG290P chce 5 V. Li-Pol článek připojený k desce ESP32 napájí jen ji, proto se počítá s powerbankou.
+- Dosah této sestavy zatím změřený není.
+
 ## Jak spolu jednotky mluví
 
 **ESP-NOW (základna ↔ rover),** kanál Wi-Fi 1, bez šifrování:
