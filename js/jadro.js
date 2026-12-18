@@ -1,5 +1,5 @@
 // Jadro aplikace: rozpoznani zakladny, potvrzovani, prumerovani bodu, prideleni ID.
-// Nesaha na prohlizec ani na uloziste; cas dostava zvenku. Testuje se v Node (app/test/test.js).
+// Nesaha na prohlizec ani na uloziste; cas dostava zvenku. Testuje se v Node.
 // Zakladna se nikdy nezaklada sama: nova i znama se potvrzuje, do te doby je mereni zastavene.
 // Dale: kvalita mereni (odhad presnosti, hranice, mereni bez fixu), kody bodu, linie a plochy, zaznam trasy, cile vytyceni.
 (function (root) {
