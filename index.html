@@ -24,6 +24,12 @@
       <div id="fixText" class="fix-text">Bez dat</div>
       <div id="fixPopis" class="fix-popis">Připoj rover nebo spusť simulaci na kartě Více.</div>
     </div>
+    <p id="presnostRadek" class="presnost" hidden></p>
+    <div id="upozorneniPruh" class="upozorneni upozorneni-pruh" role="status" hidden>
+      <span id="upozorneniText"></span>
+      <button id="ztlumit" class="tl">Ztlumit</button>
+    </div>
+    <button id="druziceRadek" class="radek-druzice" hidden></button>
     <dl class="hodnoty">
       <div><dt>Šířka</dt><dd id="hSirka">–</dd></div>
       <div><dt>Délka</dt><dd id="hDelka">–</dd></div>
@@ -40,7 +46,9 @@
       <button id="zakladnaTlacitko" class="tl tl-zakladna" hidden>Rozhodnout</button>
     </div>
     <button id="zamerit" class="tl tl-hlavni" disabled>Zaměřit bod</button>
+    <button id="zameritBezFixu" class="tl tl-siroke tl-varovne" hidden>Zaměřit bez fixu…</button>
     <p id="zameritDuvod" class="duvod" aria-live="polite"></p>
+    <p id="zaznamInfo" class="duvod" hidden></p>
     <p id="vytyckaInfo" class="duvod"></p>
     <p id="uchovaniVarovani" class="duvod"></p>
     <p id="ulozeno" class="ulozeno" role="status" aria-live="polite"></p>
@@ -59,7 +67,23 @@
       <label class="zatrzitko"><input type="checkbox" id="vrstvaKatastr"> Katastr</label>
       <label class="zatrzitko"><input type="checkbox" id="vrstvaZakladny" checked> Základny</label>
     </div>
+    <div class="mapa-volby">
+      <label for="mapaRezim" class="skryte">Co dělá klepnutí na bod</label>
+      <select id="mapaRezim">
+        <option value="">Klepnutí otevře detail</option>
+        <option value="merit">Změřit vzdálenost (2 body)</option>
+        <option value="linie">Nová linie (klepej na body)</option>
+        <option value="plocha">Nová plocha (klepej na body)</option>
+      </select>
+      <label for="mapaFiltr" class="skryte">Ukázat jen kód</label>
+      <select id="mapaFiltr"></select>
+    </div>
+    <div id="mapaVyber" class="upozorneni" hidden>
+      <div id="mapaVyberText" role="status"></div>
+      <div class="dvojice"><button id="mapaVyberHotovo" class="tl">Hotovo</button><button id="mapaVyberZrusit" class="tl tl-vedlejsi">Zrušit</button></div>
+    </div>
     <div id="mapa" class="mapa" role="application" aria-label="Mapa bodů"></div>
+    <div id="mapaLegenda" class="legenda"></div>
     <p id="mapaZdroje" class="mapa-zdroje"></p>
     <p id="mapaChyba" class="chyba" role="status"></p>
     <div class="mapa-volby">
@@ -73,7 +97,92 @@
   <section id="oknoBody" class="okno" hidden aria-labelledby="nadpisBody">
     <h2 id="nadpisBody">Zaměřené body</h2>
     <p id="bodySouhrn" class="souhrn"></p>
+    <label class="zatrzitko"><input type="checkbox" id="bodyVyber"> Vybírat body ke spojení</label>
+    <div id="bodySpojit" class="dvojice" hidden>
+      <button id="bodyLinie" class="tl">Spojit do linie</button>
+      <button id="bodyPlocha" class="tl">Spojit do plochy</button>
+    </div>
+    <p id="bodyHlaska" class="souhrn" role="status"></p>
     <ul id="bodySeznam" class="seznam"></ul>
+  </section>
+
+  <!-- ========== Nástroje ========== -->
+  <section id="oknoNastroje" class="okno" hidden aria-labelledby="nadpisNastroje">
+    <h2 id="nadpisNastroje">Vzdálenost mezi body</h2>
+    <div class="karta">
+      <label for="vzdOd">Od</label>
+      <select id="vzdOd"></select>
+      <label for="vzdK">K</label>
+      <select id="vzdK"></select>
+      <div id="vzdVysledek" class="vysledek" role="status" aria-live="polite"></div>
+      <p class="souhrn">Počítá se z opravených souřadnic (po navázání základen) v místní rovině. „Rover“ ukazuje vzdálenost od aktuální polohy živě.</p>
+    </div>
+
+    <h2>Linie a plochy</h2>
+    <div class="karta">
+      <ul id="utvarySeznam" class="seznam"></ul>
+      <p class="souhrn">Nová linie nebo plocha: na mapě (volba nad mapou a klepání na body), v seznamu bodů („Vybírat body ke spojení“), nebo při měření bodu s kódem typu linie či plocha.</p>
+      <p class="souhrn">Výměra je podle vlastního měření, ne úřední výměra z katastru.</p>
+    </div>
+
+    <h2>Záznam trasy</h2>
+    <div class="karta">
+      <div id="trasaBezi" hidden>
+        <div class="velke-cislo" id="trasaDelka">0,0 m</div>
+        <p id="trasaStav" class="souhrn" role="status" aria-live="polite"></p>
+        <p id="trasaPauzaDuvod" class="upozorneni" hidden></p>
+        <div class="dvojice">
+          <button id="trasaPauza" class="tl">Pauza</button>
+          <button id="trasaKonec" class="tl tl-zakladna">Ukončit</button>
+        </div>
+      </div>
+      <div id="trasaNova">
+        <label for="trasaNazev">Název trasy</label>
+        <input id="trasaNazev" type="text" maxlength="60" autocomplete="off" placeholder="Například Plot u cesty">
+        <label for="trasaKod">Kód</label>
+        <select id="trasaKod"></select>
+        <label for="trasaVzdalenost">Vrchol po vzdálenosti (m), 0 = vypnuto</label>
+        <input id="trasaVzdalenost" type="number" step="0.1" min="0" max="100" inputmode="decimal">
+        <label for="trasaCas">Vrchol po čase (s), 0 = vypnuto</label>
+        <input id="trasaCas" type="number" step="1" min="0" max="60" inputmode="numeric">
+        <label for="trasaHranice">Vodorovná hranice přesnosti (cm)</label>
+        <input id="trasaHranice" type="number" step="1" min="1" max="100" inputmode="numeric">
+        <label class="zatrzitko"><input type="checkbox" id="trasaJenFix"> Jen s RTK fixem</label>
+        <button id="trasaStart" class="tl tl-hlavni">Spustit záznam</button>
+        <p id="trasaHlaska" class="duvod" role="status"></p>
+      </div>
+      <p class="souhrn">Vrchol je jedna poloha z roveru bez průměrování. Kde chybí fix nebo přesnost, trasa se přeruší a mezera zůstane vidět. Záznam běží jen při rozsvícené obrazovce a otevřené aplikaci.</p>
+      <h3 class="odsazeny">Zaznamenané trasy</h3>
+      <ul id="trasySeznam" class="seznam"></ul>
+    </div>
+
+    <h2>Vytyčení</h2>
+    <div class="karta">
+      <p class="souhrn">Navigace k bodu projektu nebo k zadaným souřadnicím (ETRS89, stupně). Měření je orientační, neslouží k vytyčení hranic s právní platností.</p>
+      <label for="vytBod">Cíl z bodů projektu</label>
+      <select id="vytBod"></select>
+      <button id="vytBodNavigovat" class="tl">Navigovat k bodu</button>
+      <h3 class="odsazeny">Cíle vytyčení</h3>
+      <ul id="cileSeznam" class="seznam"></ul>
+      <button id="vytNejblizsi" class="tl">Navigovat k nejbližšímu, který zbývá</button>
+      <h3 class="odsazeny">Přidat cíl ručně</h3>
+      <label for="cilNazev">Název</label>
+      <input id="cilNazev" type="text" maxlength="60" autocomplete="off">
+      <label for="cilSirka">Šířka B (°)</label>
+      <input id="cilSirka" type="number" step="0.00000001" inputmode="decimal">
+      <label for="cilDelka">Délka L (°)</label>
+      <input id="cilDelka" type="number" step="0.00000001" inputmode="decimal">
+      <label for="cilVyska">Elipsoidická výška (m), nepovinná</label>
+      <input id="cilVyska" type="number" step="0.001" inputmode="decimal">
+      <button id="cilPridat" class="tl">Přidat cíl</button>
+      <label for="cilImport">Importovat cíle z CSV</label>
+      <input id="cilImport" type="file" accept=".csv,.txt,text/csv,text/plain">
+      <p class="souhrn">Sloupce: název, šířka, délka, volitelně elipsoidická výška a poznámka. Oddělovač středník nebo čárka. Souřadnice S-JTSK aplikace nepřijímá.</p>
+      <label for="vytTolerance">Tolerance vytyčení (cm)</label>
+      <input id="vytTolerance" type="number" step="0.5" min="0.5" max="100" inputmode="decimal">
+      <button id="vytToleranceUlozit" class="tl">Uložit toleranci</button>
+      <p id="vytHlaska" class="souhrn" role="status"></p>
+    </div>
   </section>
 
   <!-- ========== Základna ========== -->
@@ -164,12 +273,52 @@
       <p class="souhrn">Odečítá se od výšky každého nově zaměřeného bodu.</p>
       <button id="vytyckaUlozit" class="tl">Uložit</button>
     </div>
+    <div class="karta">
+      <h3>Kvalita měření</h3>
+      <label for="nastHranH">Vodorovná hranice přesnosti (cm)</label>
+      <input id="nastHranH" type="number" step="0.5" min="1" max="100" inputmode="decimal">
+      <label for="nastHranV">Svislá hranice přesnosti (cm)</label>
+      <input id="nastHranV" type="number" step="0.5" min="1" max="100" inputmode="decimal">
+      <label for="nastDoba">Doba průměrování (s); 1 s = rychlé měření</label>
+      <input id="nastDoba" type="number" step="1" min="1" max="120" inputmode="numeric">
+      <label for="nastPdop">Nejvyšší PDOP</label>
+      <input id="nastPdop" type="number" step="0.5" min="1" max="10" inputmode="decimal">
+      <label class="zatrzitko"><input type="checkbox" id="nastBezFixu"> Povolit měření bez fixu (po potvrzení)</label>
+      <button id="nastUlozit" class="tl">Uložit nastavení měření</button>
+      <p id="nastHlaska" class="souhrn" role="status"></p>
+      <p class="souhrn">Do průměru jde jen poloha s RTK fixem, s odhadem přesnosti pod oběma hranicemi a s PDOP pod limitem. Odhad přesnosti je statistický údaj modulu vůči základně: neříká nic o přesnosti polohy základny a neodhalí odraz signálu od budovy. Nastavení patří k projektu.</p>
+    </div>
+    <div class="karta">
+      <h3>Upozornění</h3>
+      <label class="zatrzitko"><input type="checkbox" id="upVibrace"> Vibrace</label>
+      <label class="zatrzitko"><input type="checkbox" id="upZvuk"> Zvuk</label>
+      <label for="upHlasitost">Hlasitost</label>
+      <input id="upHlasitost" type="range" min="0" max="1" step="0.05">
+      <label class="zatrzitko"><input type="checkbox" id="upObrazovka"> Držet obrazovku rozsvícenou, dokud je připojený zdroj</label>
+      <label class="zatrzitko"><input type="checkbox" id="upVytyceni"> Pípání při vytyčení</label>
+      <div id="upUdalosti"></div>
+      <button id="upZkouska" class="tl">Vyzkoušet zvuk a vibraci</button>
+      <p id="upInfo" class="souhrn"></p>
+      <p class="souhrn">Upozornění funguje jen při rozsvícené obrazovce a otevřené aplikaci; rozsvícená obrazovka stojí baterii. Ztlumený telefon tóny nepřehraje, vibrace ano. Nastavení se ukládá v zařízení, ne v projektu.</p>
+    </div>
+
+    <h2>Kódy bodů</h2>
+    <div class="karta">
+      <ul id="kodySeznam" class="seznam"></ul>
+      <button id="kodNovy" class="tl">Nový kód</button>
+      <button id="kodyExport" class="tl">Uložit kódy do souboru</button>
+      <label for="kodyImport">Načíst kódy ze souboru</label>
+      <input id="kodyImport" type="file" accept=".json,application/json">
+      <p id="kodyHlaska" class="souhrn" role="status"></p>
+      <p class="souhrn">Kódy patří k projektu a přenášejí se zálohou. Nový projekt je převezme z otevřeného.</p>
+    </div>
 
     <h2>Export</h2>
     <div class="karta">
       <label class="zatrzitko"><input type="checkbox" id="expHistorie"> Přidat i nahrazená měření (historii)</label>
       <button id="expCsv" class="tl">Stáhnout CSV</button>
       <button id="expGeojson" class="tl">Stáhnout GeoJSON</button>
+      <button id="expGpx" class="tl">Stáhnout trasy (GPX)</button>
       <button id="expZip" class="tl">Stáhnout ZIP s fotkami</button>
       <p id="expHlaska" class="souhrn" role="status"></p>
       <p class="souhrn">Souřadnice jsou v ETRS89 (šířka, délka, elipsoidická výška). Převod do S-JTSK aplikace nedělá.</p>
@@ -197,6 +346,7 @@
   <button data-okno="oknoMereni" class="aktivni" aria-current="page">Měření</button>
   <button data-okno="oknoMapa">Mapa</button>
   <button data-okno="oknoBody">Body</button>
+  <button data-okno="oknoNastroje">Nástroje</button>
   <button data-okno="oknoZakladna">Základna</button>
   <button data-okno="oknoVice">Více</button>
 </nav>
@@ -221,9 +371,19 @@
   <h2 id="dlgBodNadpis">Nový bod</h2>
   <div class="prubeh" role="progressbar" aria-label="Průběh měření" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prubeh"><div id="prubehPruh"></div></div>
   <p id="prubehText" class="souhrn" aria-live="polite">Měřím…</p>
+  <p id="bezFixuVarovani" class="upozorneni velky-posun" hidden></p>
   <p id="porovnani" class="upozorneni" hidden></p>
+  <p id="odchylkaCile" class="upozorneni" hidden></p>
   <form id="bodForm" method="dialog">
     <div id="bodPole">
+      <div id="kodRada" class="kody-rada" role="group" aria-label="Kód bodu"></div>
+      <label for="kodDalsi" class="skryte">Další kódy</label>
+      <select id="kodDalsi"></select>
+      <div id="kodPole"></div>
+      <div id="utvarVolba" hidden>
+        <label for="utvarKam">Připojit bod k</label>
+        <select id="utvarKam"></select>
+      </div>
       <label for="popisek">Popisek <span class="povinne">(povinný)</span></label>
       <input id="popisek" type="text" maxlength="80" autocomplete="off">
       <label for="poznamka">Poznámka</label>
@@ -249,8 +409,16 @@
   <input id="detPopisek" type="text" maxlength="80" autocomplete="off">
   <label for="detPoznamka">Poznámka</label>
   <textarea id="detPoznamka" rows="2" maxlength="500"></textarea>
+  <label for="detKod">Kód</label>
+  <select id="detKod"></select>
+  <div id="detPole"></div>
   <p id="detChyba" class="chyba" role="alert"></p>
-  <button id="detUlozit" class="tl tl-siroke">Uložit popisek</button>
+  <button id="detUlozit" class="tl tl-siroke">Uložit popisek a kód</button>
+  <p id="detKvalita" class="souhrn"></p>
+  <label for="detVzdK">Vzdálenost k…</label>
+  <select id="detVzdK"></select>
+  <div id="detVzdVysledek" class="vysledek" role="status"></div>
+  <button id="detNavigovat" class="tl tl-siroke">Navigovat k tomuto bodu</button>
   <h3>Fotky</h3>
   <div class="fotky" id="detFotky"></div>
   <div class="dvojice">
@@ -318,9 +486,119 @@
   <button id="znZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
 </dialog>
 
+<!-- ========== Měření bez fixu ========== -->
+<dialog id="dlgBezFixu" aria-labelledby="bfNadpis">
+  <h2 id="bfNadpis">Měření bez RTK fixu</h2>
+  <p id="bfText"></p>
+  <p class="upozorneni velky-posun">Bod bude v seznamu, na mapě i v exportu označený jako změřený bez fixu. Nepoužije se k navázání základen ani jako stanoviště základny.</p>
+  <button id="bfPresto" class="tl tl-varovne tl-siroke">Zaměřit přesto</button>
+  <button id="bfZrusit" class="tl tl-vedlejsi tl-siroke">Zrušit</button>
+</dialog>
+
+<!-- ========== Družice ========== -->
+<dialog id="dlgDruzice" aria-labelledby="drNadpis">
+  <h2 id="drNadpis">Družice</h2>
+  <p id="drSouhrn" class="souhrn"></p>
+  <table class="tabulka" id="drTabulka"></table>
+  <div id="drObloha" class="obloha" role="img" aria-label="Mapka oblohy: sever nahoře, střed je zenit"></div>
+  <p class="souhrn">Plná tečka = družice použitá ve výpočtu, prázdná = jen viditelná. Větší tečka = silnější signál. Kružnice: 0°, 30° a 60° nad obzorem.</p>
+  <button id="drZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Linie nebo plocha ========== -->
+<dialog id="dlgUtvar" aria-labelledby="utNadpis">
+  <h2 id="utNadpis">Útvar</h2>
+  <div id="utVysledek" class="vysledek" role="status"></div>
+  <p id="utVarovani" class="upozorneni velky-posun" hidden></p>
+  <label for="utNazev">Název</label>
+  <input id="utNazev" type="text" maxlength="60" autocomplete="off">
+  <label for="utKod">Kód</label>
+  <select id="utKod"></select>
+  <label class="zatrzitko" id="utUzavrenaRadek"><input type="checkbox" id="utUzavrena"> Uzavřená linie (počítat i úsek z posledního bodu do prvního)</label>
+  <h3 class="odsazeny">Body v pořadí</h3>
+  <ul id="utBody" class="seznam"></ul>
+  <label for="utPridat">Přidat bod na konec</label>
+  <select id="utPridat"></select>
+  <p id="utChyba" class="chyba" role="alert"></p>
+  <button id="utUlozit" class="tl tl-hlavni tl-siroke">Uložit</button>
+  <button id="utSmazat" class="tl tl-nebezpecne tl-siroke">Smazat útvar (body zůstanou)</button>
+  <button id="utZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Detail trasy ========== -->
+<dialog id="dlgTrasa" aria-labelledby="trNadpis">
+  <h2 id="trNadpis">Trasa</h2>
+  <p id="trSouhrn" class="souhrn"></p>
+  <label for="trNazev">Název</label>
+  <input id="trNazev" type="text" maxlength="60" autocomplete="off">
+  <button id="trPrejmenovat" class="tl tl-siroke">Přejmenovat</button>
+  <h3 class="odsazeny">Převést na body</h3>
+  <p class="souhrn">Vybrané vrcholy se stanou body P s kódem trasy a každý úsek se spojí do linie. První a poslední vrchol úseku se bere vždy.</p>
+  <label for="trZpusob">Které vrcholy</label>
+  <select id="trZpusob">
+    <option value="kazdy">Každý n-tý vrchol</option>
+    <option value="uhel">Zlomové body (změna směru aspoň o úhel)</option>
+  </select>
+  <label for="trHodnota" id="trHodnotaPopis">n</label>
+  <input id="trHodnota" type="number" step="1" min="1" max="1000" inputmode="numeric" value="5">
+  <button id="trNaBody" class="tl tl-siroke">Převést na body</button>
+  <p id="trHlaska" class="souhrn" role="status"></p>
+  <label for="trVrchol">Vytyčit vrchol trasy (pořadí vrcholu)</label>
+  <input id="trVrchol" type="number" step="1" min="1" inputmode="numeric" value="1">
+  <button id="trNavigovat" class="tl tl-siroke">Navigovat k vrcholu</button>
+  <button id="trSmazat" class="tl tl-nebezpecne tl-siroke">Smazat trasu</button>
+  <button id="trZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Vytyčení: navigace k cíli ========== -->
+<dialog id="dlgVytyceni" aria-labelledby="vyNadpis">
+  <h2 id="vyNadpis">Vytyčení</h2>
+  <p id="vyVarovani" class="upozorneni velky-posun" hidden></p>
+  <div id="vyVzdalenost" class="velke-cislo" role="status" aria-live="off">–</div>
+  <p id="vyRozklad" class="vysledek"></p>
+  <p id="vyVyska" class="souhrn"></p>
+  <div id="vyObraz" class="vytyceni-obraz" role="img" aria-label="Směr k cíli"></div>
+  <p id="vyStav" class="souhrn" role="status" aria-live="polite"></p>
+  <button id="vyKompas" class="tl tl-siroke">Zapnout kompas telefonu</button>
+  <button id="vyZamerit" class="tl tl-hlavni tl-siroke">Zaměřit vytyčený bod</button>
+  <button id="vyDalsi" class="tl tl-siroke">Další nejbližší cíl</button>
+  <button id="vyZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
+<!-- ========== Kód bodu ========== -->
+<dialog id="dlgKod" aria-labelledby="kdNadpis">
+  <h2 id="kdNadpis">Kód</h2>
+  <label for="kdNazev">Název</label>
+  <input id="kdNazev" type="text" maxlength="40" autocomplete="off">
+  <label for="kdZkratka">Zkratka do mapy (nejvýš 3 znaky)</label>
+  <input id="kdZkratka" type="text" maxlength="3" autocomplete="off">
+  <label for="kdBarva">Barva</label>
+  <input id="kdBarva" type="color">
+  <label for="kdGeometrie">Geometrie</label>
+  <select id="kdGeometrie"><option value="bod">bod</option><option value="linie">linie</option><option value="plocha">plocha</option></select>
+  <label for="kdVzor">Vzor popisku ({nazev}, {zkratka}, {poradi}, {klíč pole})</label>
+  <input id="kdVzor" type="text" maxlength="80" autocomplete="off">
+  <h3 class="odsazeny">Pole</h3>
+  <ul id="kdPole" class="seznam"></ul>
+  <button id="kdPridatPole" class="tl">Přidat pole</button>
+  <div id="kdPrevodRadek">
+    <label for="kdPrevod">Převést všechny body tohoto kódu na</label>
+    <select id="kdPrevod"></select>
+    <button id="kdPrevest" class="tl">Převést</button>
+  </div>
+  <p id="kdChyba" class="chyba" role="alert"></p>
+  <button id="kdUlozit" class="tl tl-hlavni tl-siroke">Uložit kód</button>
+  <button id="kdSmazat" class="tl tl-nebezpecne tl-siroke">Smazat kód</button>
+  <button id="kdZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
+</dialog>
+
 <script src="knihovny/leaflet/leaflet.js"></script>
 <script src="js/nmea.js"></script>
 <script src="js/geo.js"></script>
+<script src="js/kody.js"></script>
+<script src="js/vypocty.js"></script>
+<script src="js/vytyceni.js"></script>
+<script src="js/upozorneni.js"></script>
 <script src="js/jadro.js"></script>
 <script src="js/zakladna.js"></script>
 <script src="js/export.js"></script>
@@ -334,6 +612,11 @@
 <script src="js/ui-mapa.js"></script>
 <script src="js/ui-export.js"></script>
 <script src="js/ui-projekty.js"></script>
+<script src="js/ui-kvalita.js"></script>
+<script src="js/ui-kody.js"></script>
+<script src="js/ui-nastroje.js"></script>
+<script src="js/ui-trasa.js"></script>
+<script src="js/ui-vytyceni.js"></script>
 <script>RTK.app.start();</script>
 </body>
 </html>

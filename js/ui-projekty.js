@@ -64,6 +64,9 @@
     for (const z of zal.stav.zakladny) await s.uloz('zakladny', z);
     for (const b of zal.stav.body) await s.uloz('body', b);
     for (const m of zal.stav.mereni) await s.uloz('mereni', m);
+    for (const u of zal.stav.utvary || []) await s.uloz('utvary', u);
+    for (const t of zal.stav.trasy || []) await s.uloz('trasy', t);
+    for (const c of zal.stav.cile || []) await s.uloz('cile', c);
     await s.uloz('meta', zal.stav.meta);
     let fotek = 0, chybi = 0;
     for (const f of zal.fotky) {
@@ -74,7 +77,8 @@
     }
     s.zavri();
     await nactiSouhrn(p);
-    return { projekt: p, bodu: zal.stav.body.length, mereni: zal.stav.mereni.length, zakladen: zal.stav.zakladny.length, fotek: fotek, chybi: chybi };
+    return { projekt: p, bodu: zal.stav.body.length, mereni: zal.stav.mereni.length, zakladen: zal.stav.zakladny.length, fotek: fotek, chybi: chybi,
+             dalsi: (zal.stav.utvary || []).length + (zal.stav.trasy || []).length + (zal.stav.cile || []).length };
   }
 
   app.zapojeni = (app.zapojeni || []).concat(function () {
@@ -95,6 +99,13 @@
     });
     $('projZalozit').addEventListener('click', async function () {
       const p = await app.projekty.zaloz($('projNovy').value);
+      // novy projekt prevezme kody a nastaveni mereni z otevreneho; body ani zakladny ne
+      try {
+        const s = new R.sklad.Sklad(p.db), j = app.jadro, prazdny = new R.jadro.Jadro({});
+        await s.otevri();
+        await s.uloz('meta', Object.assign({}, prazdny.meta, { kody: JSON.parse(JSON.stringify(j.kody())), nastaveni: j.nastaveni(), trasa: j.nastaveniTrasy(), vytyceni: j.nastaveniVytyceni() }));
+        s.zavri();
+      } catch (e) { /* bez prevzeti zacne projekt s vychozimi kody */ }
       await app.projekty.nastavAktualni(p.id);
       location.reload();
     });
@@ -104,7 +115,7 @@
       $('projHlaska').textContent = 'Importuji…';
       try {
         const v = await importuj(f);
-        $('projHlaska').textContent = 'Importován projekt „' + v.projekt.nazev + '“: bodů ' + v.bodu + ', měření ' + v.mereni + ', základen ' + v.zakladen + ', fotek ' + v.fotek +
+        $('projHlaska').textContent = 'Importován projekt „' + v.projekt.nazev + '“: bodů ' + v.bodu + ', měření ' + v.mereni + ', základen ' + v.zakladen + (v.dalsi ? ', linií, ploch, tras a cílů ' + v.dalsi : '') + ', fotek ' + v.fotek +
           (v.chybi ? ' (chybí ' + v.chybi + ' fotek, které v ZIPu nebyly)' : '') + '. Otevřeš ho v seznamu výše.';
         kresli();
       } catch (e) { $('projHlaska').textContent = 'Import se nepovedl: ' + e.message; }

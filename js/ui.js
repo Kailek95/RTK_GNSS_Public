@@ -4,14 +4,28 @@
   'use strict';
   const R = window.RTK, $ = function (id) { return document.getElementById(id); };
   const radky = new R.nmea.Radky();
-  let vet = 0, chybnych = 0, novyFotky = [];
+  let vet = 0, chybnych = 0, novyFotky = [], kodBodu = null, popisekRucne = false;
   const SVETOVE = ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'];
 
   const app = R.app = {
     jadro: null, sklad: null, zdroj: null, ukladaSe: true, pocetFotek: {}, poZmene: [], priOkne: {},
+    priKresleni: [], posledniData: 0, odpojeno: false, posledniUtvar: {},
     $: $,
     m: function (v, mist) { return v === null || v === undefined ? '–' : v.toFixed(mist === undefined ? 2 : mist).replace('.', ',') + ' m'; },
     cm: function (v) { return (v * 100).toFixed(1).replace('.', ',') + ' cm'; },
+    cislo: function (v, mist) { return v === null || v === undefined ? '–' : v.toFixed(mist === undefined ? 1 : mist).replace('.', ','); },
+    // Naplni vyber: polozky = [[hodnota, text]], zachova vybranou hodnotu, pokud v seznamu zustala.
+    volby: function (vyber, polozky, vybrana) {
+      const stara = vybrana === undefined ? vyber.value : vybrana;
+      vyber.textContent = '';
+      polozky.forEach(function (x) { const o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; vyber.append(o); });
+      if (polozky.some(function (x) { return String(x[0]) === String(stara); })) vyber.value = stara;
+    },
+    // Polozky vyberu bodu: "P3 · popisek", nejnovejsi napred.
+    polozkyBodu: function () {
+      const j = app.jadro;
+      return j.body.filter(function (b) { return j.platne(b.id); }).reverse().map(function (b) { return [b.id, b.id + ' · ' + b.popisek]; });
+    },
     stupne: function (v) { return v === null || v === undefined ? '–' : v.toFixed(8) + '°'; },
     cas: function (iso) { return new Date(iso).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); },
     smer: function (az) { return Math.round(az) + '° (' + SVETOVE[Math.round(az / 45) % 8] + ')'; },
@@ -64,6 +78,7 @@
   // ---------- prijem dat
   function naText(text) {
     const ted = Date.now();
+    app.posledniData = ted;
     radky.pridej(text).forEach(function (r) {
       const z = R.nmea.cti(r);
       if (!z) return;
@@ -76,6 +91,8 @@
   function nastavZdroj(novy, popis) {
     if (app.zdroj) app.zdroj.stop();
     app.zdroj = novy;
+    app.posledniData = 0; app.odpojeno = false;
+    if (app.poZdroji) app.poZdroji();
     $('zdrojStav').textContent = popis;
     $('zdrojStav').classList.toggle('zije', !!novy);
     $('odpojit').disabled = !novy;
@@ -102,6 +119,18 @@
     $('hDruzice').textContent = cerstva && g.druzice !== null ? String(g.druzice) : '–';
     $('hStari').textContent = cerstva && g.stariKorekci !== null ? g.stariKorekci.toFixed(1).replace('.', ',') + ' s' : '–';
 
+    // odhad presnosti z modulu: barva podle nastavenych hranic, stav je i ve slovech
+    const e = j.presnost(ted), nast = j.nastaveni(), pr = $('presnostRadek');
+    pr.hidden = !(cerstva && e);
+    if (cerstva && e) {
+      const k = Math.max(e.h / nast.hranH, e.v / nast.hranV);
+      pr.className = 'presnost ' + (k <= 1 ? 'presnost-ok' : k <= 2 ? 'presnost-horsi' : 'presnost-spatna');
+      text('presnostRadek', '± ' + app.cm(e.h) + ' vodorovně · ± ' + app.cm(e.v) + ' svisle' + (k <= 1 ? '' : k <= 2 ? ' · nad hranicí' : ' · výrazně nad hranicí'));
+    }
+    const s = j.druzice(ted), dr = $('druziceRadek');
+    dr.hidden = !(cerstva && s);
+    if (cerstva && s) text('druziceRadek', app.textDruzic(s) + ' ›');
+
     const z = j.aktualni();
     let zt, zp = '';
     $('zakladna').classList.toggle('ceka', j.stavZakladny === 'ceka');
@@ -122,6 +151,10 @@
     const mm = j.muzeMerit(ted);
     $('zamerit').disabled = !mm.ok;
     text('zameritDuvod', mm.ok || j.prumer ? '' : mm.duvod);
+    $('zameritBezFixu').hidden = !(mm.bezFixu && !j.prumer);
+    const zz = j.zaznam;
+    $('zaznamInfo').hidden = !zz;
+    if (zz) text('zaznamInfo', 'Záznam trasy ' + zz.trasa.id + (zz.pauza ? ' je pozastavený.' : ' běží.'));
     text('vytyckaInfo', j.meta.vyskaVytycky ? 'Od výšek se odečítá výtyčka ' + app.m(j.meta.vyskaVytycky, 3) + '.' : '');
   }
 
@@ -168,9 +201,24 @@
     $('prubeh').classList.toggle('chybny', !!p.chyba);
     let t;
     if (p.chyba) t = p.chyba;
-    else if (p.vysledek) t = 'Hotovo: ' + p.vysledek.vzorku + ' vzorků, rozptyl polohy ' + app.cm(p.vysledek.rozptylPoloha) + ', výšky ' + app.cm(p.vysledek.rozptylVyska) + '.' + (p.vysledek.rozptylPoloha > 0.30 ? ' Rozptyl je velký, výtyčka se asi hýbala.' : '');
-    else t = 'Měřím, drž výtyčku svisle… zbývá ' + Math.ceil((1 - podil) * 15) + ' s';
+    else if (p.vysledek) {
+      const v = p.vysledek, vyr = j.textVyrazeno();
+      t = 'Hotovo: ' + v.vzorku + (v.vzorku === 1 ? ' vzorek' : ' vzorků') + ', rozptyl polohy ' + app.cm(v.rozptylPoloha) + ', výšky ' + app.cm(v.rozptylVyska) + '.' +
+        (v.presnostH !== null ? ' Odhad přesnosti ± ' + app.cm(v.presnostH) + ' vodorovně, ± ' + app.cm(v.presnostV) + ' svisle.' : ' Rover neposílá odhad přesnosti.') +
+        (vyr ? ' Celkem ' + vyr + '.' : '') + (v.rozptylPoloha > 0.30 ? ' Rozptyl je velký, výtyčka se asi hýbala.' : '');
+    } else {
+      const vyr = j.textVyrazeno();
+      t = (p.bezFixu ? 'Měřím bez fixu' : 'Měřím, drž výtyčku svisle') + '… zbývá ' + j.zbyvaPrumeru(ted) + ' s' + (vyr ? ' · ' + vyr : '');
+    }
     text('prubehText', t);
+    $('bezFixuVarovani').hidden = !p.bezFixu;
+    if (p.bezFixu) text('bezFixuVarovani', p.vysledek && !p.vysledek.bezFixu ? 'Během měření byl RTK fix, bod se uloží jako běžný.'
+      : 'Měření bez RTK fixu' + (p.vysledek ? ' (' + app.kvalita(p.vysledek.kvalita) + ')' : '') + ': přesnost může být decimetry až metry. Bod bude označený.');
+    $('odchylkaCile').hidden = !(p.cil && p.odchylka);
+    if (p.cil && p.odchylka) {
+      const o = p.odchylka, zn = function (x) { return (x >= 0 ? '+' : '−') + app.cm(Math.abs(x)); };
+      text('odchylkaCile', 'Odchylka od cíle „' + o.nazev + '“: ' + app.cm(o.vodorovne) + ' (východ ' + zn(o.e) + ', sever ' + zn(o.n) + (o.u === null ? '' : ', výška ' + zn(o.u)) + ').');
+    }
     $('bodPole').hidden = znovu;
     $('porovnani').hidden = !(znovu && p.porovnani);
     if (znovu && p.porovnani) {
@@ -199,6 +247,7 @@
     if (app.kresliZnamy) app.kresliZnamy(ted);
     kresliVyzvu();
     if (app.kresliOdeslani) app.kresliOdeslani();
+    app.priKresleni.forEach(function (f) { f(ted); });
     $('prijem').textContent = 'Vět: ' + vet + ' · chybných součtů: ' + chybnych;
   };
 
@@ -223,7 +272,56 @@
     if (app.priOkne[id]) app.priOkne[id]();
   };
 
+  // ---------- kod bodu v dialogu noveho bodu
+  function navrhniPopisek() {
+    const j = app.jadro;
+    if (!popisekRucne) $('popisek').value = j.navrhPopisku(kodBodu, app.ctiPole($('kodPole'), j.kod(kodBodu)));
+  }
+  function vyberKod(id) {
+    const j = app.jadro, k = j.kod(id) || j.kody()[0], rada = $('kodRada'), rychle = j.kodyPodlePouziti().slice(0, 4);
+    kodBodu = k.id;
+    rada.textContent = '';
+    rychle.forEach(function (x) {
+      const b = app.prvek('button', 'kod-tl' + (x.id === k.id ? ' aktivni' : ''), x.nazev);
+      b.type = 'button'; b.style.borderLeftColor = x.barva; b.setAttribute('aria-pressed', x.id === k.id ? 'true' : 'false');
+      b.addEventListener('click', function () { vyberKod(x.id); });
+      rada.append(b);
+    });
+    const vRade = rychle.some(function (x) { return x.id === k.id; });
+    app.volby($('kodDalsi'), [['', vRade ? 'Další kódy…' : 'Vyber kód']].concat(j.kody().map(function (x) { return [x.id, x.nazev]; })), vRade ? '' : k.id);
+    app.kresliPole($('kodPole'), k, {}, 'np');
+    $('utvarVolba').hidden = k.geometrie === 'bod';
+    if (k.geometrie !== 'bod') {
+      const plocha = k.geometrie === 'plocha', pol = [['', 'Nepřipojovat'], ['novy', plocha ? 'Nová plocha A' + j.meta.dalsiPlocha : 'Nová linie L' + j.meta.dalsiLinie]];
+      j.utvaryKodu(k.id).forEach(function (u) { pol.push([u.id, 'Pokračovat v ' + u.id + (u.nazev ? ' · ' + u.nazev : '') + ' (bodů ' + u.body.length + ')']); });
+      const posl = app.posledniUtvar[k.id];
+      app.volby($('utvarKam'), pol, posl && j.utvar(posl) ? posl : 'novy');
+    }
+    navrhniPopisek();
+  }
+
+  // Spusti mereni noveho bodu. volby: { bezFixu, cil } (viz jadro).
+  app.zacniNovy = function (volby) {
+    const j = app.jadro;
+    if (!j.zacniPrumer(Date.now(), volby)) return false;
+    $('popisek').value = ''; $('poznamka').value = ''; $('bodChyba').textContent = ''; $('ulozeno').textContent = '';
+    popisekRucne = false;
+    novyFotky = []; kresliNovyFotky();
+    if (volby && volby.cil) {
+      // vytyceny bod: kod bodoveho typu, k linii se sam nepripojuje, popisek podle cile
+      const c = j.cilNavigace(volby.cil), bodovy = j.kody().find(function (k) { return k.geometrie === 'bod'; });
+      vyberKod(bodovy ? bodovy.id : undefined);
+      if (!$('utvarVolba').hidden) $('utvarKam').value = '';
+      if (c) { $('popisek').value = c.nazev; popisekRucne = true; }
+    } else vyberKod((j.meta.posledniKody || [])[0]);
+    app.ukazOkno('oknoMereni');
+    app.kresli();
+    $('popisek').focus();
+    return true;
+  };
+
   app.spustSim = function (scenar) {
+    if (app.odemkniZvuk) app.odemkniZvuk();
     const z = new R.sim.ZdrojSim(scenar);
     nastavZdroj(z, 'Simulace');
     z.start(naText);
@@ -245,24 +343,34 @@
 
     $('simStart').addEventListener('click', function () { app.spustSim($('scenar').value); });
     $('blePripojit').addEventListener('click', async function () {
+      if (app.odemkniZvuk) app.odemkniZvuk();
       if (!R.ble.ZdrojBle.podporovano()) { $('bleInfo').textContent = 'Tento prohlížeč neumí Web Bluetooth. Použij Chrome nebo Edge.'; return; }
       const z = new R.ble.ZdrojBle();
       $('bleInfo').textContent = 'Připojuji…';
       try {
-        await z.start(naText, function () { if (app.zdroj === z) { nastavZdroj(null, 'Odpojeno'); $('bleInfo').textContent = 'Rover se odpojil.'; } });
+        await z.start(naText, function () { if (app.zdroj === z) { nastavZdroj(null, 'Odpojeno'); app.odpojeno = true; $('bleInfo').textContent = 'Rover se odpojil.'; } });
         nastavZdroj(z, 'Rover');
         $('bleInfo').textContent = 'Rover je připojený.';
       } catch (e) { $('bleInfo').textContent = 'Nepodařilo se připojit: ' + e.message; }
     });
     $('odpojit').addEventListener('click', function () { nastavZdroj(null, 'Nepřipojeno'); });
 
-    $('zamerit').addEventListener('click', function () {
-      if (!j.zacniPrumer(Date.now())) return;
-      $('popisek').value = ''; $('poznamka').value = ''; $('bodChyba').textContent = ''; $('ulozeno').textContent = '';
-      novyFotky = []; kresliNovyFotky();
-      app.kresli();
-      $('popisek').focus();
+    $('zamerit').addEventListener('click', function () { app.zacniNovy(); });
+    // mereni bez fixu: jen se zapnutym nastavenim a po potvrzeni u kazdeho mereni zvlast
+    $('zameritBezFixu').addEventListener('click', function () {
+      const g = j.gga;
+      $('bfText').textContent = 'Rover teď nemá RTK fix (stav: ' + app.kvalita(R.jadro.nazevKvality(g ? g.kvalita : 0)) + '). Poloha může být vedle o decimetry až metry.';
+      $('dlgBezFixu').showModal();
     });
+    $('bfZrusit').addEventListener('click', function () { $('dlgBezFixu').close(); });
+    $('bfPresto').addEventListener('click', function () {
+      $('dlgBezFixu').close();
+      if (!app.zacniNovy({ bezFixu: true })) $('zameritDuvod').textContent = j.muzeMerit(Date.now()).duvod;
+    });
+    $('kodDalsi').addEventListener('change', function () { if (this.value) vyberKod(this.value); });
+    $('kodPole').addEventListener('input', navrhniPopisek);
+    $('kodPole').addEventListener('change', navrhniPopisek);
+    $('popisek').addEventListener('input', function () { popisekRucne = this.value.trim() !== ''; });
     $('novyFoto').addEventListener('change', function () { pridejNove(this); });
     $('novyGalerie').addEventListener('change', function () { pridejNove(this); });
     $('bodForm').addEventListener('submit', async function (e) {
@@ -273,21 +381,24 @@
         if (!v.ok) { $('bodChyba').textContent = v.duvod; return; }
         $('ulozeno').textContent = 'Uloženo: ' + v.id;
       } else {
-        const popis = $('popisek').value, v = j.ulozBod(popis, $('poznamka').value, Date.now());
+        const popis = $('popisek').value, cil = p && p.cil;
+        const v = j.ulozBod(popis, $('poznamka').value, Date.now(), { kod: kodBodu, hodnoty: app.ctiPole($('kodPole'), j.kod(kodBodu)),
+          utvar: $('utvarVolba').hidden ? null : $('utvarKam').value || null });
         if (!v.ok) { $('bodChyba').textContent = v.duvod; return; }
         const bod = v.id.split('_')[0];
+        if (v.utvar) app.posledniUtvar[kodBodu] = v.utvar;
         if (app.ukladaSe) for (const f of novyFotky) await app.sklad.pridejFotku(bod, f.data);
         if (novyFotky.length) app.pocetFotek[bod] = novyFotky.length;
         novyFotky = [];
-        $('ulozeno').textContent = 'Uloženo: ' + v.id + ' · ' + popis.trim();
+        $('ulozeno').textContent = 'Uloženo: ' + v.id + ' · ' + popis.trim() + (v.utvar ? ' · připojeno k ' + v.utvar : '') + (cil ? ' · vytyčený cíl' : '');
       }
       app.zmena(); app.kresli();
     });
     $('bodZahodit').addEventListener('click', function () { j.zahodPrumer(); app.kresli(); });
     $('bodZnovu').addEventListener('click', function () {
-      const bod = j.prumer && j.prumer.bod;
+      const p = j.prumer || {}, volby = { bod: p.bod || undefined, bezFixu: p.bezFixu, cil: p.cil || undefined };
       j.zahodPrumer();
-      j.zacniPrumer(Date.now(), bod ? { bod: bod } : undefined);
+      j.zacniPrumer(Date.now(), volby);
       $('bodChyba').textContent = '';
       app.kresli();
     });
@@ -333,8 +444,9 @@
     $('projektNazev').textContent = app.projekt.nazev;
     document.title = 'Body – ' + app.projekt.nazev;
     try { if (navigator.storage && navigator.storage.persist) trvale = await navigator.storage.persist(); } catch (e) { /* neni k dispozici */ }
-    app.jadro = new R.jadro.Jadro(stav, function (kam, co) {
-      if (app.ukladaSe) app.sklad.uloz(kam, co).catch(function () { app.ukladaSe = false; });
+    app.jadro = new R.jadro.Jadro(stav, function (kam, co, smazat) {
+      if (!app.ukladaSe) return;
+      (smazat ? app.sklad.smaz(kam, co.id) : app.sklad.uloz(kam, co)).catch(function () { app.ukladaSe = false; });
     });
     app.jadro.pocetFotek = app.pocetFotek;
     app.trvale = trvale;

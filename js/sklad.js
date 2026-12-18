@@ -1,7 +1,7 @@
-// Uloziste v telefonu (IndexedDB). Sklady: zakladny, body, mereni, fotky, meta.
+// Uloziste v telefonu (IndexedDB). Sklady: zakladny, body, mereni, fotky, utvary, trasy, cile, meta.
 (function (root) {
   'use strict';
-  const VERZE = 2, SKLADY = ['zakladny', 'body', 'mereni', 'fotky'];
+  const VERZE = 3, SKLADY = ['zakladny', 'body', 'mereni', 'fotky', 'utvary', 'trasy', 'cile'];
 
   // nazev = databaze jednoho projektu (viz projekty.js). Prvni projekt pouziva puvodni nazev 'rtk-body'.
   function Sklad(nazev) { this.db = null; this.nazev = nazev || 'rtk-body'; }
@@ -38,6 +38,10 @@
             g.onsuccess = function () { stara = g.result; db.deleteObjectStore('mereni'); zaloz(); };
           } else zaloz();
         }
+        if (e.oldVersion < 3) {
+          // linie a plochy, zaznamy tras, cile vytyceni; starsi projekty je dostanou prazdne
+          ['utvary', 'trasy', 'cile'].forEach(function (s) { db.createObjectStore(s, { keyPath: 'id' }); });
+        }
       };
       r.onsuccess = function () { ja.db = r.result; ok(); };
       r.onerror = function () { chyba(r.error); };
@@ -49,12 +53,20 @@
   // Nacte cely stav pro Jadro.
   Sklad.prototype.nacti = async function () {
     const meta = (await this.vse('meta'))[0];
-    return { zakladny: await this.vse('zakladny'), body: await this.vse('body'), mereni: await this.vse('mereni'), meta: meta };
+    const cislo = function (a, b) { return Number(a.id.slice(1)) - Number(b.id.slice(1)); };     // P2 pred P10
+    return { zakladny: (await this.vse('zakladny')).sort(cislo), body: (await this.vse('body')).sort(cislo), mereni: await this.vse('mereni'),
+             utvary: await this.vse('utvary'), trasy: (await this.vse('trasy')).sort(cislo), cile: (await this.vse('cile')).sort(cislo), meta: meta };
   };
 
   Sklad.prototype.uloz = function (sklad, objekt) {
     const t = this.db.transaction(sklad, 'readwrite');
     t.objectStore(sklad).put(objekt);
+    return new Promise(function (ok, chyba) { t.oncomplete = function () { ok(); }; t.onerror = function () { chyba(t.error); }; });
+  };
+
+  Sklad.prototype.smaz = function (sklad, klic) {
+    const t = this.db.transaction(sklad, 'readwrite');
+    t.objectStore(sklad).delete(klic);
     return new Promise(function (ok, chyba) { t.oncomplete = function () { ok(); }; t.onerror = function () { chyba(t.error); }; });
   };
 

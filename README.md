@@ -27,12 +27,17 @@ Otevři v Chrome na Androidu nebo na počítači:
 
 - Stav RTK fixu, poloha a vzdálenost od základny
 - Zaměření bodu průměrem z 15 s, s popiskem, poznámkou a fotkami
+- Odhad přesnosti v centimetrech, přehled družic s mapkou oblohy, nastavitelné hranice kvality měření
+- Upozornění vibrací a tónem na ztrátu fixu, korekcí nebo spojení s roverem
+- Kódy bodů s vlastními poli (strom, sloup, roh pozemku…), barevné značky v mapě
+- Vzdálenost, směr a převýšení mezi body; linie a plochy s délkou a výměrou
+- Záznam trasy při chůzi a vytyčení (navigace k zadanému bodu)
 - Projekty s vlastními body a základnami; export jde znovu naimportovat
 - Základny s označením B1, B2…; nová základna se založí jen po potvrzení uživatele
 - Znovuzaměření bodu s porovnáním a historií
 - Tři způsoby určení polohy základny a navázání základen přes společné body
 - Mapa: letecká a základní mapa ČÚZK, katastrální mapa
-- Export CSV, GeoJSON a ZIP s fotkami (souřadnice v ETRS89)
+- Export CSV, GeoJSON, GPX a ZIP s fotkami (souřadnice v ETRS89)
 
 ## Soukromí
 

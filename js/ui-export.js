@@ -1,4 +1,4 @@
-// Export: CSV, GeoJSON a ZIP s fotkami a soubory poloh zakladen.
+// Export: CSV, GeoJSON, GPX a ZIP s fotkami, liniemi, plochami, trasami, vytycenim a soubory poloh zakladen.
 (function () {
   'use strict';
   const R = window.RTK, app = R.app, $ = app.$;
@@ -22,11 +22,19 @@
       app.stahni(soubor('geojson'), R.exp.geojson(j, $('expHistorie').checked), 'application/geo+json');
       $('expHlaska').textContent = 'GeoJSON stažen.';
     });
+    $('expGpx').addEventListener('click', function () {
+      if (!j.trasy.length) { $('expHlaska').textContent = 'Projekt nemá žádnou trasu.'; return; }
+      app.stahni(soubor('gpx'), R.exp.gpx(j), 'application/gpx+xml');
+      $('expHlaska').textContent = 'GPX s trasami stažen.';
+    });
     // Sestavi a stahne ZIP se vsim; vrati pocet fotek. Pri chybe vyhodi vyjimku.
     app.stahniZip = async function (historie) {
       await obnovPocty();
       const kod = new TextEncoder();
       const soubory = [{ nazev: 'body.csv', data: kod.encode(R.exp.csv(j, historie)) }, { nazev: 'body.geojson', data: kod.encode(R.exp.geojson(j, historie)) }];
+      if (j.utvary.length) soubory.push({ nazev: 'utvary.csv', data: kod.encode(R.exp.utvaryCsv(j)) });
+      if (j.trasy.length) soubory.push({ nazev: 'trasy_vrcholy.csv', data: kod.encode(R.exp.trasyCsv(j)) }, { nazev: 'trasy.gpx', data: kod.encode(R.exp.gpx(j)) });
+      if (j.cile.length || j.body.some(function (b) { return b.vytyceni; })) soubory.push({ nazev: 'vytyceni.csv', data: kod.encode(R.exp.vytyceniCsv(j)) });
       j.zakladny.forEach(function (z) {
         if (typeof z.vyskaAnteny !== 'number') return;
         soubory.push({ nazev: 'zakladny/zakladna-' + z.id + '.json', data: kod.encode(JSON.stringify(R.zakladna.soubor(z), null, 2)) });
@@ -50,7 +58,7 @@
       $('expHlaska').textContent = 'Připravuji ZIP…';
       try {
         const fotek = await app.stahniZip($('expHistorie').checked);
-        $('expHlaska').textContent = 'ZIP stažen: tabulka bodů, GeoJSON, polohy základen se zadanou výškou antény, fotky (' + fotek + ') a úplná záloha pro import.';
+        $('expHlaska').textContent = 'ZIP stažen: tabulka bodů, GeoJSON, linie a plochy, trasy, vytyčení (pokud v projektu jsou), polohy základen se zadanou výškou antény, fotky (' + fotek + ') a úplná záloha pro import.';
       } catch (e) { $('expHlaska').textContent = 'Export se nepovedl: ' + e.message; }
     });
 

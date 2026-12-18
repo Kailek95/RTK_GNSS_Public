@@ -1,11 +1,12 @@
 // Service worker: uklada soubory aplikace, aby sla spustit bez signalu.
 // Mapove dlazdice ani jine cizi adresy neuklada (podminky sluzeb to nedovoluji hromadne).
 // Pri zmene souboru aplikace zvys cislo verze.
-const VERZE = 'body-v8';
+const VERZE = 'body-v9';
 const SOUBORY = ['./', 'index.html', 'styl.css', 'ikona.svg', 'manifest.webmanifest',
   'knihovny/leaflet/leaflet.js', 'knihovny/leaflet/leaflet.css',
-  'js/nmea.js', 'js/geo.js', 'js/jadro.js', 'js/zakladna.js', 'js/export.js', 'js/zdroj-sim.js', 'js/zdroj-ble.js', 'js/sklad.js', 'js/projekty.js',
-  'js/ui.js', 'js/ui-body.js', 'js/ui-zakladna.js', 'js/ui-mapa.js', 'js/ui-export.js', 'js/ui-projekty.js'];
+  'js/nmea.js', 'js/geo.js', 'js/kody.js', 'js/vypocty.js', 'js/vytyceni.js', 'js/upozorneni.js', 'js/jadro.js', 'js/zakladna.js', 'js/export.js', 'js/zdroj-sim.js', 'js/zdroj-ble.js', 'js/sklad.js', 'js/projekty.js',
+  'js/ui.js', 'js/ui-body.js', 'js/ui-zakladna.js', 'js/ui-mapa.js', 'js/ui-export.js', 'js/ui-projekty.js',
+  'js/ui-kvalita.js', 'js/ui-kody.js', 'js/ui-nastroje.js', 'js/ui-trasa.js', 'js/ui-vytyceni.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERZE).then(function (c) { return c.addAll(SOUBORY); }).then(function () { return self.skipWaiting(); }));

@@ -166,7 +166,17 @@ Poznámky:
 | Telefon → rover (zápis) | `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` |
 | Rover → telefon (notifikace) | `6E400003-B5A3-F393-E0A9-E50E24DCCA9E` |
 
-Rover posílá věty `GGA` a `RMC` pětkrát za sekundu a jednou za 5 s vlastní větu `$PBASE,X,Y,Z*CS` s polohou základny (ECEF v metrech), kterou čte ze zprávy RTCM 1005. Řádek z telefonu začínající `$` přepošle základně.
+Rover posílá větu `GGA` pětkrát za sekundu, větu `RMC` jednou za sekundu a jednou za 5 s vlastní větu `$PBASE,X,Y,Z*CS` s polohou základny (ECEF v metrech), kterou čte ze zprávy RTCM 1005. Řádek z telefonu začínající `$` přepošle základně.
+
+Pro odhad přesnosti a přehled družic posílá rover navíc:
+
+| Věta | Jak často | Obsah |
+| --- | --- | --- |
+| `$PQTMEPE,2,N,E,D,2D,3D*CS` nebo `$GNGST` | 1× za sekundu, pokud ji modul vysílá | Odhad chyby polohy z modulu v metrech; rover ji jen přeposílá |
+| `$PSATS,pdop,hdop,vdop,gU,gV,rU,rV,eU,eV,cU,cV,jU,jV*CS` | 1× za sekundu | DOP a počty použitých (U) a viditelných (V) družic pro GPS, GLONASS, Galileo, BeiDou a QZSS |
+| `$PSKY,n,i,{S,prn,el,az,snr,u}…*CS` | dávka jednou za 5 s | Seznam družic pro mapku oblohy: systém, číslo, elevace, azimut, síla signálu, použitá (1) nebo ne (0); nejvýš 6 družic ve větě, `n` vět v dávce |
+
+Věty `$PSATS` a `$PSKY` skládá rover sám z vět GSA a GSV modulu (soubor `nmea_sat.h`). Bez těchto vět aplikace měří dál, jen neukazuje odhad přesnosti a družice. Na skutečném modulu zatím vyzkoušené nejsou.
 
 ## Na co si dát pozor
 
