@@ -10,7 +10,7 @@ ROVER na výtyčce                     v
   anténa -> LG290P (režim rover) <-> ESP32
                                      |  Bluetooth LE: poloha a poloha základny, zpět příkazy
                                      v
-                         TELEFON s aplikací Body
+                         TELEFON s aplikací Zaměřeno
 ```
 
 ## Stav

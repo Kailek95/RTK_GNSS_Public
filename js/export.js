@@ -88,7 +88,7 @@
 
   // Trasy ve formatu GPX 1.1 (zaznam trasy pro jine aplikace). Vyska je nadmorska.
   function gpx(jadro) {
-    let t = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Body RTK" xmlns="http://www.topografix.com/GPX/1/1">\n';
+    let t = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Zaměřeno" xmlns="http://www.topografix.com/GPX/1/1">\n';
     jadro.trasy.forEach(function (tr) {
       t += ' <trk>\n  <name>' + xml(tr.id + (tr.nazev ? ' ' + tr.nazev : '')) + '</name>\n';
       jadro.usekyTrasy(tr).forEach(function (u) {
@@ -223,7 +223,7 @@
   function ctiZalohu(text) {
     let z;
     try { z = JSON.parse(text); } catch (e) { throw new Error('Záloha není platný JSON.'); }
-    if (!z || z.format !== 'rtk-body-zaloha') throw new Error('Soubor není záloha aplikace Body.');
+    if (!z || z.format !== 'rtk-body-zaloha') throw new Error('Soubor není záloha aplikace Zaměřeno.');
     if ([1, 2, 3, 4].indexOf(z.verze) < 0) throw new Error('Záloha je z novější verze aplikace (verze ' + z.verze + ').');
     if (!Array.isArray(z.zakladny) || !Array.isArray(z.body) || !Array.isArray(z.mereni)) throw new Error('V záloze chybí základny, body nebo měření.');
     const zak = {}, bod = {};

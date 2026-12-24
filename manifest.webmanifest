@@ -1,6 +1,6 @@
 {
-  "name": "Body – měření RTK",
-  "short_name": "Body",
+  "name": "Zaměřeno – měření RTK",
+  "short_name": "Zaměřeno",
   "lang": "cs",
   "start_url": "./index.html",
   "scope": "./",

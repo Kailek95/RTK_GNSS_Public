@@ -93,7 +93,7 @@
 
     $('projPrejmenovat').addEventListener('click', async function () {
       if (await app.projekty.prejmenuj(app.projekt.id, $('projNazev').value)) {
-        $('projektNazev').textContent = app.projekt.nazev; document.title = 'Body – ' + app.projekt.nazev;
+        $('projektNazev').textContent = app.projekt.nazev; document.title = 'Zaměřeno – ' + app.projekt.nazev;
         $('projHlaska').textContent = 'Přejmenováno.'; app.zmena();
       } else { $('projNazev').value = app.projekt.nazev; $('projHlaska').textContent = 'Název nesmí být prázdný.'; }
     });

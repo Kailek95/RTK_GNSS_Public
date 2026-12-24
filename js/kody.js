@@ -115,7 +115,7 @@
   function ctiSoubor(text) {
     let s;
     try { s = JSON.parse(text); } catch (e) { throw new Error('Soubor není platný JSON.'); }
-    if (!s || s.format !== 'rtk-body-kody' || !Array.isArray(s.kody)) throw new Error('Soubor neobsahuje kódy aplikace Body.');
+    if (!s || s.format !== 'rtk-body-kody' || !Array.isArray(s.kody)) throw new Error('Soubor neobsahuje kódy aplikace Zaměřeno.');
     return ocistiSeznam(s.kody, true);
   }
 

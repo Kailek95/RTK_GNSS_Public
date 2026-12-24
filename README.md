@@ -2,13 +2,13 @@
 
 RTK GNSS znamená Real-Time Kinematic Global Navigation Satellite System (česky kinematické určování polohy v reálném čase pomocí globálních navigačních družicových systémů). Jde o metodu zpřesňování satelitní navigace na úroveň centimetrů v reálném čase.
 
-Tento repozitář obsahuje podomácku postavenou sestavu pro zaměřování bodů: firmware základny a roveru, popis hardwaru a webovou aplikaci **Body**, která běží přímo odtud přes GitHub Pages.
+Tento repozitář obsahuje podomácku postavenou sestavu pro zaměřování bodů: firmware základny a roveru, popis hardwaru a webovou aplikaci **Zaměřeno**, která běží přímo odtud přes GitHub Pages.
 
 ## Obsah
 
 | Co | Kde |
 | --- | --- |
-| Aplikace Body | kořen repozitáře (`index.html`, `js/`, `knihovny/`) |
+| Aplikace Zaměřeno | kořen repozitáře (`index.html`, `js/`, `knihovny/`) |
 | Firmware roveru (ESP32) | [`firmware/rover/`](firmware/rover/) |
 | Firmware základny (ESP8266) | [`firmware/zakladna/`](firmware/zakladna/) |
 | Součástky, zapojení a zprovoznění | [`docs/hardware.md`](docs/hardware.md) |

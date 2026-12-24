@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14201A">
-<title>Body – měření RTK</title>
+<title>Zaměřeno – měření RTK</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikona.svg" type="image/svg+xml">
 <link rel="stylesheet" href="knihovny/leaflet/leaflet.css">
@@ -12,14 +12,16 @@
 </head>
 <body>
 <header class="hlava">
-  <h1>Body <span id="projektNazev" class="projekt-nazev"></span></h1>
+  <img class="hlava-ikona" src="ikona.svg" alt="" width="34" height="34">
+  <h1>Zaměřeno <span id="projektNazev" class="projekt-nazev"></span></h1>
   <span id="zdrojStav" class="stitek">Nepřipojeno</span>
 </header>
 
 <main>
   <!-- ========== Měření ========== -->
-  <section id="oknoMereni" class="okno" aria-labelledby="nadpisMereni">
+  <section id="oknoMereni" class="okno sloupce" aria-labelledby="nadpisMereni">
     <h2 id="nadpisMereni" class="skryte">Měření</h2>
+    <div class="skupina vlevo">
     <div id="fix" class="fix fix-nic" role="status" aria-live="polite">
       <div id="fixText" class="fix-text">Bez dat</div>
       <div id="fixPopis" class="fix-popis">Připoj rover nebo spusť simulaci na kartě Více.</div>
@@ -38,6 +40,8 @@
       <div><dt>Družice</dt><dd id="hDruzice">–</dd></div>
       <div><dt>Stáří korekcí</dt><dd id="hStari">–</dd></div>
     </dl>
+    </div>
+    <div class="skupina vpravo">
     <div id="zakladna" class="zakladna">
       <div>
         <div id="zakladnaText" class="zakladna-text">Základna: zatím žádná data</div>
@@ -54,6 +58,7 @@
     <p id="zaznamInfo" class="duvod" hidden></p>
     <p id="vytyckaInfo" class="duvod"></p>
     <p id="uchovaniVarovani" class="duvod"></p>
+    </div>
   </section>
 
   <!-- ========== Mapa ========== -->
@@ -116,7 +121,8 @@
   </section>
 
   <!-- ========== Nástroje ========== -->
-  <section id="oknoNastroje" class="okno" hidden aria-labelledby="nadpisNastroje">
+  <section id="oknoNastroje" class="okno sloupce" hidden aria-labelledby="nadpisNastroje">
+    <div class="skupina vlevo">
     <h2 id="nadpisNastroje">Vzdálenost mezi body</h2>
     <div class="karta">
       <label for="vzdOd">Od</label>
@@ -134,6 +140,8 @@
       <p class="souhrn">Výměra je podle vlastního měření, ne úřední výměra z katastru.</p>
     </div>
 
+    </div>
+    <div class="skupina vlevo">
     <h2>Záznam trasy</h2>
     <div class="karta">
       <div id="trasaBezi" hidden>
@@ -165,6 +173,8 @@
       <ul id="trasySeznam" class="seznam"></ul>
     </div>
 
+    </div>
+    <div class="skupina vpravo">
     <h2>Vytyčení</h2>
     <div class="karta">
       <p class="souhrn">Navigace k bodu projektu nebo k zadaným souřadnicím (ETRS89, stupně). Měření je orientační, neslouží k vytyčení hranic s právní platností.</p>
@@ -192,10 +202,12 @@
       <button id="vytToleranceUlozit" class="tl">Uložit toleranci</button>
       <p id="vytHlaska" class="souhrn" role="status"></p>
     </div>
+    </div>
   </section>
 
   <!-- ========== Základna ========== -->
-  <section id="oknoZakladna" class="okno" hidden aria-labelledby="nadpisZakladna">
+  <section id="oknoZakladna" class="okno sloupce" hidden aria-labelledby="nadpisZakladna">
+    <div class="skupina vlevo">
     <h2 id="nadpisZakladna">Základna</h2>
     <div class="karta karta-zakladna">
       <h3 id="zaklNadpis">Aktuální základna</h3>
@@ -211,6 +223,8 @@
       </div>
     </div>
 
+    </div>
+    <div class="skupina vpravo">
     <h2>Určit polohu základny</h2>
     <p id="odeslaniStav" class="upozorneni" role="status" hidden></p>
 
@@ -237,12 +251,16 @@
       <button id="znamyOtevrit" class="tl">Známý bod…</button>
     </div>
 
+    </div>
+    <div class="skupina vlevo">
     <h2>Všechny základny</h2>
     <ul id="zakladnySeznam" class="seznam"></ul>
+    </div>
   </section>
 
   <!-- ========== Více ========== -->
-  <section id="oknoVice" class="okno" hidden aria-labelledby="nadpisVice">
+  <section id="oknoVice" class="okno sloupce" hidden aria-labelledby="nadpisVice">
+    <div class="skupina vlevo">
     <h2 id="nadpisVice">Projekt</h2>
     <div class="karta">
       <label for="projNazev">Název otevřeného projektu</label>
@@ -275,6 +293,8 @@
     <button id="odpojit" class="tl tl-vedlejsi" disabled>Odpojit zdroj</button>
     <p id="prijem" class="souhrn">Vět: 0 · chybných součtů: 0</p>
 
+    </div>
+    <div class="skupina vpravo">
     <h2>Nastavení</h2>
     <div class="karta">
       <label for="vytycka">Výška antény roveru nad špičkou výtyčky (m)</label>
@@ -314,6 +334,8 @@
       <p class="souhrn">Upozornění funguje jen při rozsvícené obrazovce a otevřené aplikaci; rozsvícená obrazovka stojí baterii. Ztlumený telefon tóny nepřehraje, vibrace ano. Nastavení se ukládá v zařízení, ne v projektu.</p>
     </div>
 
+    </div>
+    <div class="skupina vlevo">
     <h2>Kódy bodů</h2>
     <div class="karta">
       <ul id="kodySeznam" class="seznam"></ul>
@@ -336,6 +358,8 @@
       <p class="souhrn">Souřadnice jsou v ETRS89 (šířka, délka, elipsoidická výška). Převod do S-JTSK aplikace nedělá.</p>
     </div>
 
+    </div>
+    <div class="skupina vpravo">
     <h2>Data otevřeného projektu</h2>
     <div class="karta">
       <p id="skladInfo" class="souhrn"></p>
@@ -350,6 +374,7 @@
       <p class="souhrn">Měření je orientační a neslouží k vytyčení hranic pozemků s právní platností.</p>
       <p class="souhrn">Mapové podklady: Ortofoto ČR a Základní topografická mapa © ČÚZK; katastrální mapa ČÚZK – on-line,
         <a href="https://cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-sitovych-sluzeb-CUZK.aspx" target="_blank" rel="noopener">podmínky poskytování síťových služeb ČÚZK</a>; Databáze bodových polí © ČÚZK. Mapová knihovna Leaflet.</p>
+    </div>
     </div>
   </section>
 </main>

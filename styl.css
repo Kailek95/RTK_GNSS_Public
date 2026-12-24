@@ -7,13 +7,15 @@ html, body { margin: 0; }
 body {
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--podklad); color: var(--text);
-  max-width: 480px; margin: 0 auto; min-height: 100vh; padding-bottom: 76px;
+  margin: 0; min-height: 100vh; padding-bottom: 76px;
 }
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 18px; margin: 20px 0 8px; }
 h3 { font-size: 16px; margin: 0 0 4px; }
 .skryte { position: absolute; left: -9999px; }
 .hlava { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--text); color: #fff; }
+.hlava-ikona { flex: none; margin: -4px 8px -4px -4px; }
+.hlava h1 { flex: 1; min-width: 0; }
 .stitek { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #33423A; }
 .stitek.zije { background: var(--fix); }
 .okno { padding: 12px 16px; }
@@ -60,7 +62,7 @@ select, input[type=text], textarea { font: inherit; width: 100%; min-height: 48p
 .chyba { color: var(--spatne); font-weight: 600; margin: 8px 0 0; min-height: 22px; }
 .upozorneni { background: #FFF4E5; border-radius: 10px; padding: 8px 12px; font-size: 14px; }
 
-.lista { position: fixed; bottom: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto; display: flex; background: var(--plocha); border-top: 1px solid var(--linka); padding-bottom: env(safe-area-inset-bottom); }
+.lista { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--plocha); border-top: 1px solid var(--linka); padding-bottom: env(safe-area-inset-bottom); }
 .lista button { flex: 1; font: inherit; font-weight: 600; min-height: 56px; border: 0; background: none; color: var(--tlumeny); cursor: pointer; border-top: 3px solid transparent; }
 .lista button.aktivni { color: var(--text); border-top-color: var(--fix); }
 
@@ -186,3 +188,57 @@ a { color: #1D4ED8; }
 .navod li { margin-bottom: 6px; }
 summary { min-height: 44px; padding: 10px 0; font-size: 14px; font-weight: 600; cursor: pointer; }
 summary:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; }
+
+/* ---------- sirsi obrazovky: do 719 px (telefon na vysku) plati jen pravidla vyse */
+
+/* Tablet a telefon na sirku: karty ve dvou sloupcich, lista zustava dole.
+   Sloupce jsou plovouci bloky s pevnym mistem vlevo nebo vpravo, aby karty nepreskakovaly, kdyz se zmeni jejich obsah. */
+@media (min-width: 720px) {
+  .sloupce { display: flow-root; }
+  .skupina { width: calc(50% - 8px); }
+  .vlevo { float: left; clear: left; }
+  .vpravo { float: right; clear: right; }
+  /* Vytyceni zacina nahore vedle Vzdalenosti, plovouci blok by zacal az vedle Zaznamu trasy. */
+  #oknoNastroje { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; column-gap: 16px; align-items: start; }
+  #oknoNastroje > .skupina { width: auto; }
+  #oknoNastroje > .vpravo { grid-area: 1 / 2 / 3; }
+  #bodySeznam { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+  #bodySeznam li { margin-bottom: 0; }
+  #bodySpojit { max-width: 480px; }
+  dialog { width: min(560px, calc(100vw - 24px)); }
+  #dlgFotka { width: fit-content; min-width: 320px; max-width: min(1100px, calc(100vw - 24px)); }
+}
+
+/* Tablet na vysku: mapa vyplni misto mezi ovladanim a listou. */
+@media (min-width: 720px) and (max-width: 959px) and (min-height: 700px) {
+  .mapa { height: calc(100vh - 340px); }
+  .mapa.meri { height: calc(100vh - 466px); }
+}
+
+/* Pocitac: karty aplikace v postrannim sloupci, mapa pres celou vysku okna a jeji ovladani vedle ni. */
+@media (min-width: 960px) {
+  body { --hlava: 56px; display: grid; grid-template: "hlava hlava" var(--hlava) "lista obsah" 1fr / 184px minmax(0, 1fr); padding-bottom: 0; }
+  .hlava { grid-area: hlava; position: sticky; top: 0; z-index: 10; }
+  main { grid-area: obsah; }
+  .okno { padding: 12px 24px 24px; }
+  .lista { grid-area: lista; position: sticky; top: var(--hlava); bottom: auto; align-self: start; flex-direction: column; height: calc(100vh - var(--hlava)); padding: 12px 0; border-top: 0; border-right: 1px solid var(--linka); overflow-y: auto; }
+  .lista button { flex: none; min-height: 48px; padding: 0 16px; font-size: 16px; text-align: left; border-top: 0; border-left: 4px solid transparent; }
+  .lista button:hover { background: var(--podklad); }
+  .lista button.aktivni { border-left-color: var(--fix); background: #E8F3EC; }
+  .lista button:focus-visible { outline-offset: -3px; }
+  #oknoMereni { max-width: 1100px; }
+
+  .okno-mapa { --mapa: max(280px, calc(100vh - var(--hlava) - 52px)); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 344px; grid-template-rows: repeat(8, auto) 1fr; column-gap: 16px; padding: 12px 16px 40px; }
+  .okno-mapa > * { grid-column: 2; }
+  .okno-mapa > .mapa, .okno-mapa > .mapa.meri { grid-column: 1; grid-row: 1 / 10; height: var(--mapa); }
+  .okno-mapa > .mapa-zdroje { grid-column: 1 / 2; position: absolute; left: 0; right: 0; top: calc(var(--mapa) + 14px); }   /* hned pod mapou, i kdyz je ovladani delsi nez okno */
+}
+
+/* Siroky monitor: tri sloupce. */
+@media (min-width: 1400px) {
+  .sloupce { max-width: 1800px; }
+  .sloupce:not(#oknoMereni):not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 1fr; column-gap: 16px; align-items: start; }
+  .sloupce:not(#oknoMereni) > .skupina { width: auto; grid-row: 1 / 3; grid-column: auto; }
+  #oknoVice > .skupina:nth-child(3) { grid-area: 1 / 3; }
+  #oknoVice > .skupina:nth-child(4) { grid-area: 2 / 3; }
+}

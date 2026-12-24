@@ -520,7 +520,7 @@
       await app.sklad.otevri(); stav = await app.sklad.nacti(); app.pocetFotek = await app.sklad.pocetFotek();
     } catch (e) { app.ukladaSe = false; app.projekt = app.projekt || { id: '', nazev: 'bez úložiště', db: '' }; }
     $('projektNazev').textContent = app.projekt.nazev;
-    document.title = 'Body – ' + app.projekt.nazev;
+    document.title = 'Zaměřeno – ' + app.projekt.nazev;
     try { if (navigator.storage && navigator.storage.persist) trvale = await navigator.storage.persist(); } catch (e) { /* neni k dispozici */ }
     app.jadro = new R.jadro.Jadro(stav, function (kam, co, smazat) {
       if (!app.ukladaSe) return;
