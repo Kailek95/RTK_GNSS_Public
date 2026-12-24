@@ -45,13 +45,15 @@
       </div>
       <button id="zakladnaTlacitko" class="tl tl-zakladna" hidden>Rozhodnout</button>
     </div>
+    <button id="kontrolaRadek" class="radek-druzice" hidden></button>
     <button id="zamerit" class="tl tl-hlavni" disabled>Zaměřit bod</button>
     <button id="zameritBezFixu" class="tl tl-siroke tl-varovne" hidden>Zaměřit bez fixu…</button>
     <p id="zameritDuvod" class="duvod" aria-live="polite"></p>
+    <button id="zameritPasmem" class="tl tl-siroke">Nechytá fix? Zaměřit pásmem…</button>
+    <p id="ulozeno" class="ulozeno" role="status" aria-live="polite"></p>
     <p id="zaznamInfo" class="duvod" hidden></p>
     <p id="vytyckaInfo" class="duvod"></p>
     <p id="uchovaniVarovani" class="duvod"></p>
-    <p id="ulozeno" class="ulozeno" role="status" aria-live="polite"></p>
   </section>
 
   <!-- ========== Mapa ========== -->
@@ -68,23 +70,29 @@
       <label class="zatrzitko"><input type="checkbox" id="vrstvaZakladny" checked> Základny</label>
     </div>
     <div class="mapa-volby">
-      <label for="mapaRezim" class="skryte">Co dělá klepnutí na bod</label>
-      <select id="mapaRezim">
-        <option value="">Klepnutí otevře detail</option>
-        <option value="merit">Změřit vzdálenost (2 body)</option>
-        <option value="linie">Nová linie (klepej na body)</option>
-        <option value="plocha">Nová plocha (klepej na body)</option>
-      </select>
+      <div class="mapa-nastroje" role="group" aria-label="Nástroje: měření v mapě">
+        <button id="mapaVzdalenost" class="tl" type="button" aria-pressed="false">Vzdálenost</button>
+        <button id="mapaPlocha" class="tl" type="button" aria-pressed="false">Plocha</button>
+      </div>
       <label for="mapaFiltr" class="skryte">Ukázat jen kód</label>
       <select id="mapaFiltr"></select>
     </div>
-    <div id="mapaVyber" class="upozorneni" hidden>
-      <div id="mapaVyberText" role="status"></div>
-      <div class="dvojice"><button id="mapaVyberHotovo" class="tl">Hotovo</button><button id="mapaVyberZrusit" class="tl tl-vedlejsi">Zrušit</button></div>
+    <div id="mapaMereni" class="mapa-mereni" hidden>
+      <div class="mapa-mereni-text" role="status">
+        <div id="mapaVysledek" class="mapa-vysledek"></div>
+        <div id="mapaVysledekVedle" class="mapa-vysledek-vedle"></div>
+      </div>
+      <div class="mapa-mereni-tl">
+        <button id="mapaZpet" class="tl" type="button" aria-label="Zpět o krok">Zpět</button>
+        <button id="mapaVymazat" class="tl" type="button">Vymazat</button>
+        <button id="mapaUlozit" class="tl" type="button">Uložit linii</button>
+        <button id="mapaZavrit" class="tl" type="button">Zavřít</button>
+      </div>
     </div>
     <div id="mapa" class="mapa" role="application" aria-label="Mapa bodů"></div>
     <div id="mapaLegenda" class="legenda"></div>
     <p id="mapaZdroje" class="mapa-zdroje"></p>
+    <div id="mapaPodrobnosti" class="mapa-podrobnosti" hidden></div>
     <p id="mapaChyba" class="chyba" role="status"></p>
     <div class="mapa-volby">
       <button id="mapaRover" class="tl">Na rover</button>
@@ -97,6 +105,7 @@
   <section id="oknoBody" class="okno" hidden aria-labelledby="nadpisBody">
     <h2 id="nadpisBody">Zaměřené body</h2>
     <p id="bodySouhrn" class="souhrn"></p>
+    <label id="bodyKontrolaRadek" class="zatrzitko" hidden><input type="checkbox" id="bodyKontrola"> <span id="bodyKontrolaText">Jen body ke kontrole</span></label>
     <label class="zatrzitko"><input type="checkbox" id="bodyVyber"> Vybírat body ke spojení</label>
     <div id="bodySpojit" class="dvojice" hidden>
       <button id="bodyLinie" class="tl">Spojit do linie</button>
@@ -115,13 +124,13 @@
       <label for="vzdK">K</label>
       <select id="vzdK"></select>
       <div id="vzdVysledek" class="vysledek" role="status" aria-live="polite"></div>
-      <p class="souhrn">Počítá se z opravených souřadnic (po navázání základen) v místní rovině. „Rover“ ukazuje vzdálenost od aktuální polohy živě.</p>
+      <p class="souhrn">Počítá se z opravených souřadnic (po navázání základen) v místní rovině. „Rover“ ukazuje vzdálenost od aktuální polohy živě. Libovolná místa změříš na kartě Mapa.</p>
     </div>
 
     <h2>Linie a plochy</h2>
     <div class="karta">
       <ul id="utvarySeznam" class="seznam"></ul>
-      <p class="souhrn">Nová linie nebo plocha: na mapě (volba nad mapou a klepání na body), v seznamu bodů („Vybírat body ke spojení“), nebo při měření bodu s kódem typu linie či plocha.</p>
+      <p class="souhrn">Nová linie nebo plocha: na mapě (nástroj Vzdálenost nebo Plocha, klepni na zaměřené body a ulož), v seznamu bodů („Vybírat body ke spojení“), nebo při měření bodu s kódem typu linie či plocha.</p>
       <p class="souhrn">Výměra je podle vlastního měření, ne úřední výměra z katastru.</p>
     </div>
 
@@ -283,10 +292,13 @@
       <input id="nastDoba" type="number" step="1" min="1" max="120" inputmode="numeric">
       <label for="nastPdop">Nejvyšší PDOP</label>
       <input id="nastPdop" type="number" step="0.5" min="1" max="10" inputmode="decimal">
+      <label class="zatrzitko"><input type="checkbox" id="nastKontrola"> Po hodině připomínat kontrolní měření</label>
       <label class="zatrzitko"><input type="checkbox" id="nastBezFixu"> Povolit měření bez fixu (po potvrzení)</label>
       <button id="nastUlozit" class="tl">Uložit nastavení měření</button>
       <p id="nastHlaska" class="souhrn" role="status"></p>
       <p class="souhrn">Do průměru jde jen poloha s RTK fixem, s odhadem přesnosti pod oběma hranicemi a s PDOP pod limitem. Odhad přesnosti je statistický údaj modulu vůči základně: neříká nic o přesnosti polohy základny a neodhalí odraz signálu od budovy. Nastavení patří k projektu.</p>
+      <p class="souhrn">Když fix vypadává, měření se samo prodlouží, dokud nemá dost dobrých poloh (při 15 s jich je 75), nejdéle na 5 minut. Když po výpadku fixu vyjde poloha jinak o víc než 5 cm nebo výška o víc než 10 cm, je jeden z fixů nejspíš falešný a uložení musíš potvrdit.</p>
+      <p class="souhrn">Falešný fix, který trvá celé měření, takhle poznat nejde. Odhalí ho až druhé měření aspoň hodinu po prvním, kdy družice stojí jinak. Když se obě shodnou do 5 cm (ve výšce do 10 cm), bod se označí jako ověřený.</p>
     </div>
     <div class="karta">
       <h3>Upozornění</h3>
@@ -371,7 +383,9 @@
   <h2 id="dlgBodNadpis">Nový bod</h2>
   <div class="prubeh" role="progressbar" aria-label="Průběh měření" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prubeh"><div id="prubehPruh"></div></div>
   <p id="prubehText" class="souhrn" aria-live="polite">Měřím…</p>
+  <button id="bodDokoncit" type="button" class="tl tl-siroke" hidden>Dokončit teď</button>
   <p id="bezFixuVarovani" class="upozorneni velky-posun" hidden></p>
+  <p id="usekyVarovani" class="upozorneni velky-posun" role="status" hidden></p>
   <p id="porovnani" class="upozorneni" hidden></p>
   <p id="odchylkaCile" class="upozorneni" hidden></p>
   <form id="bodForm" method="dialog">
@@ -394,11 +408,63 @@
         <label class="tl tl-soubor">Z galerie<input id="novyGalerie" type="file" accept="image/*" multiple class="skryte"></label>
       </div>
     </div>
+    <label id="presRozdilRadek" class="zatrzitko" hidden><input type="checkbox" id="presRozdil"> <span id="presRozdilText">Uložit přesto.</span></label>
     <p id="bodChyba" class="chyba" role="alert"></p>
     <button id="bodUlozit" type="submit" class="tl tl-hlavni tl-siroke" disabled>Uložit bod</button>
     <button id="bodZnovu" type="button" class="tl tl-siroke" hidden>Měřit znovu</button>
     <button id="bodZahodit" type="button" class="tl tl-vedlejsi tl-siroke">Zahodit</button>
   </form>
+</dialog>
+
+<!-- ========== Zaměření bodu pásmem od pomocných bodů ========== -->
+<dialog id="dlgNeprimo" aria-labelledby="neNadpis">
+  <h2 id="neNadpis">Zaměřit bod pásmem</h2>
+  <p class="souhrn">Pro místa, kde rover nechytne fix: pod stromem, u zdi. Na volném místě zaměř pomocné body, změř od nich pásmem vzdálenost k bodu a zapiš ji sem.</p>
+  <details>
+    <summary>Jak měřit co nejpřesněji</summary>
+    <ul class="navod">
+      <li>Nejlepší jsou tři pomocné body rozložené do oblouku, se směry aspoň 30° od sebe. Třetí délka odhalí omyl v ostatních.</li>
+      <li>Pomocný bod si označ kolíkem, ať měříš pásmem přesně odtud, kde stála výtyčka.</li>
+      <li>Pásmo drž napnuté a vodorovně, nejlépe do 20 m. Delší se prohýbá.</li>
+      <li>Ke stromu měř ke kůře na straně pomocného bodu a zapiš obvod kmene. Aplikace si přičte poloměr.</li>
+      <li>Když je bod vidět jen jedním směrem, použij způsob „Na přímce“.</li>
+    </ul>
+  </details>
+  <label for="neZpusob">Způsob</label>
+  <select id="neZpusob">
+    <option value="delky">Délky od dvou až čtyř bodů</option>
+    <option value="primka">Na přímce dvou bodů</option>
+  </select>
+  <div class="radek-delky hlavicka" aria-hidden="true"><span>Pomocný bod</span><span>Délka (m)</span></div>
+  <div id="neRadky"></div>
+  <button id="neDalsiRadek" type="button" class="tl tl-siroke">Přidat čtvrtou délku</button>
+  <div id="nePrimka" hidden>
+    <label for="neKde">Poloha na přímce</label>
+    <select id="neKde"></select>
+  </div>
+  <button id="neNovyPomocny" type="button" class="tl tl-siroke">Zaměřit nový pomocný bod</button>
+  <p id="neNovyDuvod" class="duvod"></p>
+  <label for="neObvod">Obvod kmene (cm), jen když měříš ke kůře</label>
+  <input id="neObvod" type="text" inputmode="decimal" maxlength="8" autocomplete="off">
+  <details id="neSvah">
+    <summary>Svah a výška</summary>
+    <label for="nePrevyseni">O kolik je bod výš než první pomocný (m)</label>
+    <input id="nePrevyseni" type="text" inputmode="text" maxlength="8" autocomplete="off" aria-describedby="nePrevyseniPopis">
+    <p id="nePrevyseniPopis" class="souhrn">Níž zapiš s minusem. Bez převýšení se bod uloží bez výšky.</p>
+    <label class="zatrzitko"><input type="checkbox" id="neSikme"> Délky jsou měřené po svahu, ne vodorovně</label>
+  </details>
+  <p id="neNavod" class="upozorneni" hidden></p>
+  <p id="neChyba" class="chyba" role="alert"></p>
+  <div id="neNacrt" class="nacrt" role="img" hidden></div>
+  <div id="neStrany" role="group" aria-label="Kde bod leží" hidden></div>
+  <p id="nePresnost" class="presnost" hidden></p>
+  <p id="neSouhrn" class="souhrn" role="status"></p>
+  <p id="neNesedi" class="upozorneni velky-posun" hidden></p>
+  <div id="neRady"></div>
+  <button id="nePokracovat" type="button" class="tl tl-hlavni tl-siroke">Pokračovat k uložení</button>
+  <p id="neDuvod" class="duvod"></p>
+  <button id="neVymazat" type="button" class="tl tl-siroke">Vymazat zadání</button>
+  <button id="neZavrit" type="button" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
 </dialog>
 
 <!-- ========== Detail bodu ========== -->
@@ -415,6 +481,7 @@
   <p id="detChyba" class="chyba" role="alert"></p>
   <button id="detUlozit" class="tl tl-siroke">Uložit popisek a kód</button>
   <p id="detKvalita" class="souhrn"></p>
+  <p id="detKontrola" class="upozorneni" hidden></p>
   <label for="detVzdK">Vzdálenost k…</label>
   <select id="detVzdK"></select>
   <div id="detVzdVysledek" class="vysledek" role="status"></div>
@@ -429,6 +496,7 @@
   <ul id="detHistorie" class="seznam"></ul>
   <button id="detZnovu" class="tl tl-hlavni tl-siroke">Zaměřit znovu</button>
   <p id="detZnovuDuvod" class="duvod"></p>
+  <button id="detPasmem" class="tl tl-siroke">Zaměřit pásmem…</button>
   <button id="detStanoviste" class="tl tl-siroke">Použít jako stanoviště základny</button>
   <button id="detZavrit" class="tl tl-vedlejsi tl-siroke">Zavřít</button>
 </dialog>
@@ -479,6 +547,7 @@
   <input id="znVyska" type="number" step="0.001" inputmode="decimal">
   <button id="znMerit" class="tl tl-hlavni tl-siroke">Zaměřit rover na značce</button>
   <div class="prubeh" id="znPrubeh"><div id="znPruh"></div></div>
+  <p id="znPrubehText" class="souhrn" aria-live="polite"></p>
   <p id="znVysledek" class="upozorneni" role="status" hidden></p>
   <label class="zatrzitko"><input type="checkbox" id="znPrepocet" checked> Přepočítat stejnou opravou body změřené s dosavadní základnou</label>
   <p id="znChyba" class="chyba" role="alert"></p>
@@ -597,6 +666,7 @@
 <script src="js/geo.js"></script>
 <script src="js/kody.js"></script>
 <script src="js/vypocty.js"></script>
+<script src="js/delky.js"></script>
 <script src="js/vytyceni.js"></script>
 <script src="js/upozorneni.js"></script>
 <script src="js/jadro.js"></script>
@@ -608,6 +678,7 @@
 <script src="js/projekty.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/ui-body.js"></script>
+<script src="js/ui-neprimo.js"></script>
 <script src="js/ui-zakladna.js"></script>
 <script src="js/ui-mapa.js"></script>
 <script src="js/ui-export.js"></script>

@@ -27,7 +27,8 @@
   }
 
   // stav = { zdroj: bool (rover nebo simulace je zapojena), odpojeno: bool (spojeni spadlo samo), posledniData: cas posledni vety nebo 0,
-  //          kvalita: cislo z GGA nebo null, stariKorekci: s nebo null, zakladnaCeka: bool }
+  //          kvalita: cislo z GGA nebo null, stariKorekci: s nebo null, zakladnaCeka: bool,
+  //          korekceChodi: bool (rover korekce ze zakladny prijima, i kdyz je modul treba nepouziva) }
   // Vrati seznam typu udalosti, ktere se maji prave ted ohlasit.
   Hlidac.prototype.vyhodnot = function (stav, ted) {
     const ja = this, trva = {}, ven = [];
@@ -45,7 +46,8 @@
       }
       const korekce = stav.stariKorekci !== null && stav.stariKorekci !== undefined;
       if (korekce && stav.stariKorekci <= STARI_KOREKCI) this.bylyKorekce = true;
-      if (this.bylyKorekce && (!korekce || stav.stariKorekci > STARI_KOREKCI)) trva.vypadek_korekci = true;
+      // Modul stari neuvadi i tehdy, kdyz korekce chodi, ale ma malo druzic; to neni vypadek korekci.
+      if (this.bylyKorekce && (korekce ? stav.stariKorekci > STARI_KOREKCI : !stav.korekceChodi)) trva.vypadek_korekci = true;
     }
     if (!stav.zdroj && !stav.odpojeno) { this.bylFix = false; this.bezFixuOd = null; this.hlasenaZtrata = false; this.bylyKorekce = false; }
     if (stav.zakladnaCeka) trva.zakladna_ceka = true;

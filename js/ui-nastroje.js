@@ -11,6 +11,11 @@
   app.polohaVyberu = function (hodnota, ted) {
     return hodnota === 'rover' ? app.jadro.polohaRoveru(ted) : hodnota ? app.jadro.polohaBodu(hodnota) : null;
   };
+  // Prida radky se sikmou delkou, prevysenim a smerem (m z vypocetMezi); mist = desetinna mista vodorovnych slozek.
+  app.kresliSmer = function (kam, m, mist) {
+    radek(kam, '', m.prevyseni === null ? 'Převýšení a šikmá délka chybí, ' + (m.zMapy ? 'místo z mapy' : 'bod zaměřený pásmem') + ' nemá výšku.' : 'Šikmá ' + app.m(m.sikma, 3) + ' · převýšení ' + znam(m.prevyseni, 3) + ' m' + (m.sklon === null || m.vodorovne < 0.1 ? '' : ' · sklon ' + znam(m.sklon, 1) + ' %'));
+    radek(kam, '', 'Směr ' + app.smer(m.azimut) + ' · na východ ' + znam(m.e, mist) + ' m, na sever ' + znam(m.n, mist) + ' m');
+  };
   // Vypise vzdalenost, smer a prevyseni mezi dvema polohami do prvku.
   app.kresliMezi = function (kam, a, b) {
     const m = app.jadro.vypocetMezi(a, b);
@@ -18,9 +23,8 @@
     if (!m) return;
     const hl = radek(kam, '');
     hl.append(app.prvek('strong', '', app.m(m.vodorovne, m.vodorovne < 100 ? 3 : 2)), ' vodorovně');
-    radek(kam, '', 'Šikmá ' + app.m(m.sikma, 3) + ' · převýšení ' + znam(m.prevyseni, 3) + ' m' + (m.sklon === null || m.vodorovne < 0.1 ? '' : ' · sklon ' + znam(m.sklon, 1) + ' %'));
-    radek(kam, '', 'Směr ' + app.smer(m.azimut) + ' · na východ ' + znam(m.e) + ' m, na sever ' + znam(m.n) + ' m');
-    radek(kam, 'souhrn', m.presnost !== null ? 'Odhad přesnosti vzdálenosti ± ' + app.cm(m.presnost) + (m.presnostVyska !== null ? ', převýšení ± ' + app.cm(m.presnostVyska) : '') + ' (statistický odhad modulu).'
+    app.kresliSmer(kam, m, 2);
+    radek(kam, 'souhrn', m.presnost !== null ? 'Odhad přesnosti vzdálenosti ± ' + app.cm(m.presnost) + (m.presnostVyska !== null ? ', převýšení ± ' + app.cm(m.presnostVyska) : '') + ' (statistický odhad).'
       : 'Odhad přesnosti není k dispozici (bod změřený bez odhadu z roveru).');
     if (m.nenavazano) radek(kam, 'upozorneni velky-posun', 'Body jsou změřené se základnami, které spolu nejsou navázané. Vzdálenost může být vedle o decimetry až metry. Základny navaž na kartě Základna.');
     if (m.bezFixu) radek(kam, 'upozorneni', 'Aspoň jedna poloha je bez RTK fixu, výsledek je jen hrubý.');
@@ -70,11 +74,11 @@
     if (plocha) {
       if (v.vymera !== null) hl.append(app.prvek('strong', '', app.cislo(v.vymera, v.vymera < 100 ? 2 : 1) + ' m²'), ' výměra');
       else hl.append(app.prvek('strong', '', 'Výměru nejde spočítat'));
-      radek(kam, '', 'Obvod ' + app.m(v.delka) + ' (po terénu ' + app.m(v.sikma) + ') · bodů ' + v.bodu);
+      radek(kam, '', 'Obvod ' + app.m(v.delka) + (v.sikma === null ? '' : ' (po terénu ' + app.m(v.sikma) + ')') + ' · bodů ' + v.bodu);
       radek(kam, 'souhrn', 'Výměra je podle vlastního měření ve vodorovné rovině, ne úřední výměra z katastru.');
     } else {
       hl.append(app.prvek('strong', '', app.m(v.delka)), ' délka vodorovně');
-      radek(kam, '', 'Po terénu ' + app.m(v.sikma) + ' · bodů ' + v.bodu + (u.uzavrena ? ' · včetně úseku zpět do prvního bodu' : ''));
+      radek(kam, '', (v.sikma === null ? 'Délka po terénu chybí, některý bod nemá výšku' : 'Po terénu ' + app.m(v.sikma)) + ' · bodů ' + v.bodu + (u.uzavrena ? ' · včetně úseku zpět do prvního bodu' : ''));
     }
     if (v.presnost !== null) radek(kam, 'souhrn', 'Nejhorší odhad vodorovné přesnosti bodu ± ' + app.cm(v.presnost) + '.');
     const var_ = [];

@@ -16,12 +16,23 @@
           sirka: c(o.sirka, 8), delka: c(o.delka, 8), vyska_elipsoidicka: c(o.vyskaEl, 3), vyska_nadmorska: c(o.vyskaNm, 3),
           vztazna_zakladna: o.ramec, oprava_vychod: c(o.e, 3), oprava_sever: c(o.n, 3), oprava_vyska: c(o.u, 3),
           sirka_namerena: c(m.sirka, 8), delka_namerena: c(m.delka, 8), vyska_elipsoidicka_namerena: c(m.vyskaEl, 3),
-          rozptyl_polohy_cm: c(m.rozptylPoloha * 100, 1), rozptyl_vysky_cm: c(m.rozptylVyska * 100, 1), vzorku: String(m.vzorku),
+          rozptyl_polohy_cm: cm(m.rozptylPoloha), rozptyl_vysky_cm: cm(m.rozptylVyska), vzorku: String(m.vzorku),
           vyska_vytycky: c(m.vyskaVytycky || 0, 3), od_zakladny_m: c(m.odZakladny, 1), cas: m.cas, fotek: String((jadro.pocetFotek && jadro.pocetFotek[b.id]) || 0),
           kod: b.kod || '', kvalita: m.kvalita || 'fix', bez_fixu: m.bezFixu ? 'ano' : 'ne',
           presnost_h_cm: cm(m.presnostH), presnost_v_cm: cm(m.presnostV), pdop: c(m.pdopMax, 1),
           druzic: typeof m.druzicMin === 'number' ? String(m.druzicMin) : '' };
         pole.forEach(function (k) { const v = (b.hodnoty || {})[k]; r['pole_' + k] = v === undefined || v === null ? '' : v === true ? 'ano' : v === false ? 'ne' : String(v); });
+        // useky po vypadku fixu a kontrolni mereni; kontrola se tyka platneho mereni, u nahrazenych a u bodu bez fixu je prazdna
+        const kon = m.platne ? jadro.kontrolaBodu(b.id, 0) : { stav: '', kontrola: null };
+        r.useku = typeof m.useku === 'number' ? String(m.useku) : '';
+        r.rozdil_useku_cm = cm(m.rozdilUseku); r.rozdil_useku_vyska_cm = cm(m.rozdilUsekuV); r.useky_sedi = typeof m.useku !== 'number' ? '' : m.usekyNesedi ? 'ne' : 'ano';
+        r.kontrola = !kon.stav ? '' : kon.stav === 'overeno' || kon.stav === 'nesedi' ? kon.stav : 'neni';
+        r.rozdil_kontroly_cm = kon.kontrola ? cm(kon.kontrola.vodorovne) : '';
+        // bod spocitany z delek pasmem: z ceho vznikl a jak se delky shoduji
+        const n = m.neprimo;
+        r.urceni = !n ? 'druzice' : n.zpusob === 'primka' ? 'primka' : 'delky';
+        r.pomocne_body = n ? n.pomocne.map(function (p) { return p.bod + (p.pasmo === null ? '' : '=' + p.pasmo.toFixed(3)); }).join(' ') : '';
+        r.neshoda_delek_cm = n ? cm(n.neshoda) : '';
         ven.push(r);
       });
     });
@@ -41,8 +52,10 @@
     'vztazna_zakladna', 'oprava_vychod', 'oprava_sever', 'oprava_vyska', 'sirka_namerena', 'delka_namerena', 'vyska_elipsoidicka_namerena',
     'rozptyl_polohy_cm', 'rozptyl_vysky_cm', 'vzorku', 'vyska_vytycky', 'od_zakladny_m', 'cas', 'fotek',
     'kod', 'kvalita', 'bez_fixu', 'presnost_h_cm', 'presnost_v_cm', 'pdop', 'druzic'];
+  const HLAVA_KONEC = ['useku', 'rozdil_useku_cm', 'rozdil_useku_vyska_cm', 'useky_sedi', 'kontrola', 'rozdil_kontroly_cm',     // az za sloupci poli
+    'urceni', 'pomocne_body', 'neshoda_delek_cm'];
   function csv(jadro, historie) {
-    return tabulkaCsv(HLAVA.concat(jadro.klicePoli().map(function (k) { return 'pole_' + k; })), radky(jadro, historie));
+    return tabulkaCsv(HLAVA.concat(jadro.klicePoli().map(function (k) { return 'pole_' + k; }), HLAVA_KONEC), radky(jadro, historie));
   }
 
   // Linie a plochy: jeden radek na utvar.
@@ -103,23 +116,26 @@
 
   function geojson(jadro, historie) {
     const prvky = radky(jadro, historie).map(function (x) {
-      const v = Object.assign({ typ: 'mereni' }, x);
-      return { type: 'Feature', geometry: { type: 'Point', coordinates: [Number(x.delka), Number(x.sirka), Number(x.vyska_elipsoidicka)] }, properties: v };
+      const v = Object.assign({ typ: 'mereni' }, x), sour = [Number(x.delka), Number(x.sirka)];
+      if (x.vyska_elipsoidicka !== '') sour.push(Number(x.vyska_elipsoidicka));      // bod z delek pasmem vysku mit nemusi
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: sour }, properties: v };
     });
     jadro.zakladny.forEach(function (z) {
       prvky.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(z.delka.toFixed(8)), Number(z.sirka.toFixed(8)), Number(z.vyska.toFixed(3))] },
         properties: { typ: 'zakladna', id: z.id, zpusob: z.zpusob, popis: z.popis || '', potvrzena: z.potvrzena,
           navazana_na: z.navazani ? z.navazani.na : '', aktualni: z.id === jadro.meta.aktualniZakladna ? 'ano' : 'ne' } });
     });
-    const xyz = function (p) { return [Number(p.delka.toFixed(8)), Number(p.sirka.toFixed(8)), Number(p.vyskaEl.toFixed(3))]; };
+    const xy = function (p) { return [Number(p.delka.toFixed(8)), Number(p.sirka.toFixed(8))]; };
+    const xyz = function (p) { return xy(p).concat(Number(p.vyskaEl.toFixed(3))); };
     jadro.utvary.forEach(function (u) {
       const body = u.body.map(function (b) { return jadro.polohaBodu(b); }).filter(function (x) { return x; }), v = jadro.vypocetUtvaru(u.id);
-      const sour = body.map(xyz), plocha = u.typ === 'plocha' && sour.length >= 3;
+      // kdyz nektery bod nema vysku, je cely utvar bez vysek
+      const sour = body.map(body.every(function (b) { return b.vyskaEl !== null; }) ? xyz : xy), plocha = u.typ === 'plocha' && sour.length >= 3;
       if (sour.length < 2) return;
       if (plocha || u.uzavrena) sour.push(sour[0]);
       const vl = { typ: u.typ, id: u.id, nazev: u.nazev || '', kod: u.kod || '', body: u.body.join(' ') };
       if (u.typ === 'plocha') { vl.obvod_m = Number(v.delka.toFixed(3)); vl.vymera_m2 = v.vymera === null ? null : Number(v.vymera.toFixed(2)); }
-      else { vl.delka_m = Number(v.delka.toFixed(3)); vl.delka_sikma_m = Number(v.sikma.toFixed(3)); }
+      else { vl.delka_m = Number(v.delka.toFixed(3)); vl.delka_sikma_m = v.sikma === null ? null : Number(v.sikma.toFixed(3)); }
       prvky.push({ type: 'Feature', geometry: plocha ? { type: 'Polygon', coordinates: [sour] } : { type: 'LineString', coordinates: sour }, properties: vl });
     });
     jadro.trasy.forEach(function (t) {
@@ -184,19 +200,31 @@
   // fotky = [{ soubor: 'fotky/P1_1.jpg', bod: 'P1', cas }]
   function zaloha(jadro, nazev, fotky, ted) {
     jadro.kody();        // kody jedou v meta; projekt, ktery je jeste nema, dostane vychozi sadu
-    return { format: 'rtk-body-zaloha', verze: 2, projekt: nazev, vytvoreno: new Date(ted).toISOString(),
+    return { format: 'rtk-body-zaloha', verze: 4, projekt: nazev, vytvoreno: new Date(ted).toISOString(),
       zakladny: jadro.zakladny, body: jadro.body, mereni: jadro.mereni, utvary: jadro.utvary, trasy: jadro.trasy, cile: jadro.cile,
       meta: jadro.meta, fotky: fotky || [] };
   }
 
   function jeCislo(v) { return typeof v === 'number' && isFinite(v); }
+  function neboNull(v) { return v === null || jeCislo(v); }
+
+  // Hodnoty jednoho mereni. Bod z delek pasmem (neprimo) nema rozptyl ani vzorky a muze byt bez vysky; ostatnim nesmi chybet nic.
+  function dobreHodnoty(m, bod) {
+    if (![m.sirka, m.delka, m.vzorku].every(jeCislo)) return false;
+    const n = m.neprimo;
+    if (n === undefined || n === null) return [m.vyskaEl, m.vyskaNm, m.rozptylPoloha, m.rozptylVyska].every(jeCislo);
+    return jeCislo(m.vyskaEl) === jeCislo(m.vyskaNm) && [m.vyskaEl, m.vyskaNm, m.rozptylPoloha, m.rozptylVyska].every(neboNull) &&
+      (n.zpusob === 'delky' || n.zpusob === 'primka') && Array.isArray(n.pomocne) && n.pomocne.length >= 2 && [n.obvod, n.prevyseni, n.uhel, n.neshoda].every(neboNull) &&
+      n.pomocne.every(function (p) { return p && p.bod in bod && typeof p.mereni === 'string' && neboNull(p.pasmo) && neboNull(p.zbytek); }) &&
+      (n.zpusob === 'primka' ? ['mezi', 'za_druhym', 'za_prvnim'].indexOf(n.kde) >= 0 : !!n.strana && typeof n.strana.kde === 'string');
+  }
 
   // Zkontroluje text zalohy a vrati { projekt, stav: { zakladny, body, mereni, meta }, fotky }. Pri chybe vyhodi Error s ceskou zpravou.
   function ctiZalohu(text) {
     let z;
     try { z = JSON.parse(text); } catch (e) { throw new Error('Záloha není platný JSON.'); }
     if (!z || z.format !== 'rtk-body-zaloha') throw new Error('Soubor není záloha aplikace Body.');
-    if (z.verze !== 1 && z.verze !== 2) throw new Error('Záloha je z novější verze aplikace (verze ' + z.verze + ').');
+    if ([1, 2, 3, 4].indexOf(z.verze) < 0) throw new Error('Záloha je z novější verze aplikace (verze ' + z.verze + ').');
     if (!Array.isArray(z.zakladny) || !Array.isArray(z.body) || !Array.isArray(z.mereni)) throw new Error('V záloze chybí základny, body nebo měření.');
     const zak = {}, bod = {};
     let maxB = 0, maxP = 0;
@@ -212,7 +240,7 @@
     });
     const klice = {};
     z.mereni.forEach(function (m) {
-      if (!m || !(m.bod in bod) || !zak[m.zakladna] || m.id !== m.bod + '_' + m.zakladna || ![m.sirka, m.delka, m.vyskaEl, m.vyskaNm, m.rozptylPoloha, m.rozptylVyska, m.vzorku].every(jeCislo) ||
+      if (!m || !(m.bod in bod) || !zak[m.zakladna] || m.id !== m.bod + '_' + m.zakladna || !dobreHodnoty(m, bod) ||
           typeof m.cas !== 'string' || isNaN(Date.parse(m.cas)) || typeof m.platne !== 'boolean')
         throw new Error('Záloha obsahuje vadné měření' + (m && m.id ? ' ' + m.id : '') + '.');
       m.klic = m.id + '@' + m.cas;
@@ -224,6 +252,8 @@
     const m0 = (z.meta && typeof z.meta === 'object') ? z.meta : {};
     const citac = function (klic, nejvyssi) { return Math.max(nejvyssi + 1, Number.isInteger(m0[klic]) ? m0[klic] : 1); };
     // verze 2: kody, linie a plochy, trasy, cile vytyceni. Zaloha verze 1 je nema a dostane vychozi hodnoty.
+    // verze 3: mereni nese useky po vypadku fixu; ve starsich zalohach chybi a berou se jako nezname.
+    // verze 4: mereni muze byt neprime (z delek pasmem) a pak nemusi mit vysku. Starsi verze aplikace by takovy bod nacist neumely.
     const seznamKodu = Array.isArray(m0.kody) ? kody.ocistiSeznam(m0.kody, false) : kody.vychozi(), kod = {};
     seznamKodu.forEach(function (k) { kod[k.id] = true; });
     z.body.forEach(function (b) {

@@ -119,7 +119,7 @@
 
   function resetMereni() {
     oprava = null; znamy = null;
-    $('znVysledek').hidden = true; $('znPoslat').disabled = true; $('znPruh').style.width = '0'; $('znChyba').textContent = '';
+    $('znVysledek').hidden = true; $('znPoslat').disabled = true; $('znPruh').style.width = '0'; $('znChyba').textContent = ''; $('znPrubehText').textContent = '';
   }
 
   function ctiZnamy() {
@@ -134,11 +134,17 @@
     const j = app.jadro, p = j.prumer;
     if (!p || p.ucel !== 'znamy') return;
     $('znPruh').style.width = Math.round(j.podilPrumeru(ted) * 100) + '%';
+    const t0 = app.textPrubehu(ted);
+    if ($('znPrubehText').textContent !== t0) $('znPrubehText').textContent = t0;
     if (p.chyba) { $('znChyba').textContent = p.chyba; j.zahodPrumer(); return; }
     if (!p.vysledek) return;
     const z = j.aktualni(), v = p.vysledek;
     j.zahodPrumer();
     if (!z || !znamy) return;
+    if (v.usekyNesedi) {       // z falesneho fixu by se posunula cela zakladna, proto tady potvrzeni nestaci
+      $('znChyba').textContent = 'Po výpadku fixu vyšla poloha jinak ' + app.textUseku(v.rozdilUseku, v.rozdilUsekuV) + '. Jeden z fixů je nejspíš falešný, poloha základny se z toho spočítat nedá. Zaměř značku znovu.';
+      return;
+    }
     oprava = Z.opravaZnamyBod(znamy, v, z);
     let t = 'Oprava základny ' + app.m(oprava.velikost, 3) + ' (východ ' + znamenko(oprava.enu.e) + ', sever ' + znamenko(oprava.enu.n) + ', výška ' + znamenko(oprava.enu.u) + '). Rozptyl měření ' + app.cm(v.rozptylPoloha) + '.';
     const moc = oprava.velikost > 100;

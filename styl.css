@@ -44,7 +44,7 @@ h3 { font-size: 16px; margin: 0 0 4px; }
 .tl-nebezpecne { border-color: var(--spatne); color: var(--spatne); }
 .tl-siroke { display: block; width: 100%; margin-top: 10px; }
 .duvod { margin: 8px 0 0; text-align: center; color: var(--tlumeny); font-size: 14px; min-height: 20px; }
-.ulozeno { margin: 8px 0 0; text-align: center; color: var(--fix); font-weight: 600; min-height: 22px; }
+.ulozeno { margin: 8px 0 0; text-align: center; color: var(--fix); font-weight: 600; min-height: 22px; scroll-margin-bottom: 84px; }
 
 .souhrn { color: var(--tlumeny); font-size: 14px; margin: 4px 0 10px; }
 .seznam { list-style: none; margin: 0; padding: 0; }
@@ -78,7 +78,7 @@ dialog h2 { margin-top: 0; }
 .okno-mapa { padding-top: 8px; }
 .mapa { height: min(58vh, 520px); border-radius: 12px; border: 1px solid var(--linka); background: #E7EAE2; z-index: 0; }
 .mapa-volby { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
-.mapa-volby select { width: auto; flex: 1; min-width: 150px; }
+.mapa-volby select { width: auto; flex: 1; min-width: 130px; }
 .mapa-volby .tl { flex: 1; }
 .mapa-zdroje { font-size: 12px; color: var(--tlumeny); margin: 4px 0 0; min-height: 18px; }
 .zatrzitko { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 44px; margin: 0; }
@@ -101,6 +101,9 @@ dialog h2 { margin-top: 0; }
 .tl-soubor { display: flex; align-items: center; justify-content: center; margin: 0; position: relative; }
 .tl-soubor:focus-within { outline: 3px solid #2563EB; outline-offset: 2px; }
 .velky-posun { background: #FDE8E8; }
+.dobra-zprava { background: #E8F3EC; }
+#bodDokoncit { margin-bottom: 12px; }
+#presRozdilRadek { margin-top: 12px; }
 dialog { max-height: calc(100vh - 24px); overflow-y: auto; }
 input[type=number], input[type=file] { font: inherit; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #8A968E; border-radius: 10px; background: #fff; color: var(--text); }
 a { color: #1D4ED8; }
@@ -131,16 +134,37 @@ a { color: #1D4ED8; }
 .kod-tl.aktivni { background: var(--text); color: #fff; }
 .pole-kodu { border: 1px solid var(--linka); border-radius: 10px; padding: 4px 10px 10px; margin-top: 8px; }
 .znacka-kodu { display: inline-block; min-width: 22px; padding: 0 5px; margin-right: 6px; border-radius: 6px; color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
-.stitek-bezfixu { display: inline-block; margin-left: 6px; padding: 0 6px; border: 2px solid var(--float); border-radius: 999px; font-size: 12px; font-weight: 700; color: #7A4A05; background: #FFF4E5; }
+.stitek-bezfixu, .stitek-bodu { display: inline-block; margin-left: 6px; padding: 0 6px; border: 2px solid var(--float); border-radius: 999px; font-size: 12px; font-weight: 700; color: #7A4A05; background: #FFF4E5; }
+.stitek-bodu.overeno { border-color: var(--fix); color: var(--fix); background: #E8F3EC; }
+.stitek-bodu.nesedi { border-color: var(--spatne); color: var(--spatne); background: #FDE8E8; }
+.stitek-bodu.zkontrolovat { border-color: #8A968E; color: var(--tlumeny); background: var(--plocha); }
 .seznam li.vybrany { outline: 3px solid var(--fix); }
 .znacka-bodu { box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; color: #fff; font: 700 10px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .znacka-bodu.bez-fixu { border: 4px solid #F59E0B; line-height: 14px; }
 .znacka-bodu.vybrany { box-shadow: 0 0 0 4px #2563EB; }
 .znacka-cile { box-sizing: border-box; width: 20px; height: 20px; border: 3px solid #7C3AED; background: #fff; transform: rotate(45deg); }
 .znacka-cile.vytyceno { background: #7C3AED; }
+.znacka-bodu.pasmem { border-radius: 4px; }
 .legenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-top: 6px; }
 .popisek-utvaru { background: rgba(20,32,26,.85); color: #fff; border: 0; border-radius: 6px; padding: 0 5px; font: 600 12px system-ui, sans-serif; box-shadow: none; }
 .popisek-utvaru::before { display: none; }
+
+/* ---------- mapa: nastroje Vzdalenost a Plocha */
+.mapa-nastroje { display: flex; gap: 8px; }
+.mapa-nastroje .tl { flex: none; padding: 10px 12px; }
+.mapa-volby #mapaFiltr { min-width: 100px; }
+.mapa-nastroje .tl[aria-pressed=true] { background: #2563EB; border-color: #2563EB; color: #fff; }
+.mapa-mereni { background: var(--plocha); border: 1px solid var(--linka); border-left: 5px solid #2563EB; border-radius: 12px; padding: 8px 10px; margin: 8px 0; height: 118px; }
+.mapa-mereni-text { height: 50px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.mapa-vysledek { font-size: 22px; font-weight: 700; line-height: 30px; white-space: nowrap; }
+.mapa-vysledek-vedle { font-size: 14px; line-height: 20px; color: var(--tlumeny); white-space: nowrap; }
+.mapa-mereni-tl { display: flex; gap: 6px; margin-top: 6px; }
+.mapa-mereni-tl .tl { flex: 1 1 auto; min-height: 44px; padding: 4px 6px; font-size: 14px; white-space: nowrap; }
+.mapa.meri { height: max(220px, calc(min(58vh, 520px) - 126px)); cursor: crosshair; }
+.mapa-podrobnosti { font-variant-numeric: tabular-nums; margin: 8px 0; }
+.mapa-podrobnosti .upozorneni { margin: 6px 0; }
+.znacka-mista { box-sizing: border-box; width: 24px; height: 24px; margin: 8px; border-radius: 50%; border: 3px solid #2563EB; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; background: radial-gradient(circle, #2563EB 2px, transparent 3px); }
+.popisek-mereni { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; background: #2563EB; color: #fff; border: 1px solid #fff; border-radius: 6px; padding: 0 5px; font: 600 12px/18px system-ui, sans-serif; }
 
 /* ---------- nastroje, trasa, vytyceni */
 .vysledek { font-variant-numeric: tabular-nums; margin: 8px 0; }
@@ -152,3 +176,13 @@ a { color: #1D4ED8; }
 .seznam .dvojice .tl { margin-top: 8px; }
 .radek-pole { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 @media (max-width: 400px) { .lista button { font-size: 12px; } }
+
+/* ---------- zamereni bodu pasmem */
+.radek-delky { display: grid; grid-template-columns: 1fr 116px; gap: 8px; margin-top: 8px; }
+.radek-delky.hlavicka { font-size: 14px; font-weight: 600; margin: 12px 0 -2px; }
+.nacrt { max-width: 360px; margin: 10px auto; }
+.nacrt svg { display: block; width: 100%; height: auto; border: 1px solid var(--linka); border-radius: 10px; background: #fff; }
+.navod { margin: 0 0 10px; padding-left: 20px; font-size: 14px; }
+.navod li { margin-bottom: 6px; }
+summary { min-height: 44px; padding: 10px 0; font-size: 14px; font-weight: 600; cursor: pointer; }
+summary:focus-visible { outline: 3px solid #2563EB; outline-offset: 2px; }

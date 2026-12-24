@@ -27,10 +27,13 @@ Otevři v Chrome na Androidu nebo na počítači:
 
 - Stav RTK fixu, poloha a vzdálenost od základny
 - Zaměření bodu průměrem z 15 s, s popiskem, poznámkou a fotkami
+- Obrana proti falešnému fixu: měření pod stromy samo počká na dost poloh s fixem, aplikace upozorní, když se poloha po výpadku fixu změnila, a po hodině připomene kontrolní měření
+- Zaměření pásmem tam, kde není signál (pod stromem, u zdi): bod se spočítá z ručně zadaných délek od bodů zaměřených na volném místě, s odhadem chyby a upozorněním, když délky nesedí
 - Odhad přesnosti v centimetrech, přehled družic s mapkou oblohy, nastavitelné hranice kvality měření
 - Upozornění vibrací a tónem na ztrátu fixu, korekcí nebo spojení s roverem
 - Kódy bodů s vlastními poli (strom, sloup, roh pozemku…), barevné značky v mapě
 - Vzdálenost, směr a převýšení mezi body; linie a plochy s délkou a výměrou
+- Měření v mapě: vzdálenost a plocha klepáním na libovolná místa nebo na zaměřené body, s odhadem chyby
 - Záznam trasy při chůzi a vytyčení (navigace k zadanému bodu)
 - Projekty s vlastními body a základnami; export jde znovu naimportovat
 - Základny s označením B1, B2…; nová základna se založí jen po potvrzení uživatele

@@ -1,13 +1,15 @@
 // Jadro aplikace: rozpoznani zakladny, potvrzovani, prumerovani bodu, prideleni ID.
 // Nesaha na prohlizec ani na uloziste; cas dostava zvenku. Testuje se v Node.
 // Zakladna se nikdy nezaklada sama: nova i znama se potvrzuje, do te doby je mereni zastavene.
-// Dale: kvalita mereni (odhad presnosti, hranice, mereni bez fixu), kody bodu, linie a plochy, zaznam trasy, cile vytyceni.
+// Dale: kvalita mereni (odhad presnosti, hranice, mereni bez fixu), obrana proti falesnemu fixu (useky, kontrolni mereni),
+// neprime zamereni z delek odectenych z pasma, kody bodu, linie a plochy, mereni v mape, zaznam trasy, cile vytyceni.
 (function (root) {
   'use strict';
   const uzel = typeof require !== 'undefined';
   const geo = uzel ? require('./geo.js') : root.RTK.geo;
   const kody = uzel ? require('./kody.js') : root.RTK.kody;
   const vypocty = uzel ? require('./vypocty.js') : root.RTK.vypocty;
+  const delky = uzel ? require('./delky.js') : root.RTK.delky;
   const vytyceni = uzel ? require('./vytyceni.js') : root.RTK.vytyceni;
 
   const PRAH_ZAKLADNA = 0.02;   // m: vetsi rozdil polohy = jina zakladna
@@ -20,10 +22,18 @@
   const PRAH_POSUN = 0.10;      // m: posun pri znovuzamereni, na ktery aplikace upozorni
   const PRAH_NESHODA = 0.03;    // m: neshoda spolecnych bodu pri navazani zakladen
   const STARI_ODHADU = 3000;    // ms: starsi odhad presnosti nebo souhrn druzic se bere jako neznamy
+  const STARI_ZAKLADNY = 15000; // ms: rover posila polohu zakladny po 5 s, dokud prijima korekce; starsi = korekce nechodi
   const VZORKU_ZA_S = 5;        // rover posila 5 poloh za sekundu
+  const PRAH_USEKU = 0.05;      // m: vetsi rozdil polohy pred vypadkem fixu a po nem = jeden z fixu je nejspis falesny
+  const PRAH_USEKU_V = 0.10;    // m: totez pro vysku; ta z druzic kolisa zhruba dvakrat vic nez poloha
+  const NEJDELE = 300000;       // ms: tak dlouho mereni nejvys ceka, az se sejde dost vzorku s fixem
+  const KONTROLA_PO = 3600000;  // ms: kontrolni mereni je nezavisle nejdriv po hodine, kdy druzice stoji jinak
+  const KLEPNUTI = 5;           // bodu displeje: odhad, jak presne jde misto v mape oznacit klepnutim nebo posunutim znacky
+  const CHYBA_SNIMKU = 0.3;     // m: stredni polohova chyba leteckeho snimku CUZK u zeme (CUZK uvadi od roku 2014 mene nez 0,30 m)
+  const CHYBA_ZAKLADNY = 1;     // m: absolutni poloha zakladny bez znameho bodu; o tolik muzou byt zamerene body proti mape vsechny stejne posunute
   const ULOZENI_TRASY = 10000;  // ms: rozpracovana trasa se zapisuje nejpozdeji po teto dobe
   // Nastaveni mereni (patri k projektu). Hranice v metrech, doba v sekundach.
-  const NASTAVENI = { hranH: 0.03, hranV: 0.05, doba: DOBA_PRUMERU / 1000, pdopMax: 4, bezFixu: false };
+  const NASTAVENI = { hranH: 0.03, hranV: 0.05, doba: DOBA_PRUMERU / 1000, pdopMax: 4, bezFixu: false, kontrola: true };
   const ROZSAHY = { hranH: [0.01, 1], hranV: [0.01, 1], doba: [1, 120], pdopMax: [1, 10] };
   const NASTAVENI_TRASY = { vzdalenost: 1, cas: 0, hranH: 0.05, jenFix: true };
   const ROZSAHY_TRASY = { vzdalenost: [0.1, 100], cas: [1, 60], hranH: [0.01, 1] };
@@ -34,6 +44,22 @@
   // Nejmene vyhovujicich vzorku: tretina doby prumerovani; pri 1 s staci jeden (rychle mereni).
   function minVzorku(doba) { return doba <= 1 ? 1 : Math.ceil(doba * VZORKU_ZA_S / 3); }
   function vRozsahu(v, r) { return typeof v === 'number' && isFinite(v) && v >= r[0] && v <= r[1]; }
+  // Mereni, na kterem smi stavet dalsi vypocet: primo zmerene s fixem, jehoz useky se shoduji. Bod z delek pasmem jim neni.
+  function spolehlive(m) { return !m.bezFixu && !m.usekyNesedi && !m.neprimo; }
+  function soucet(v, o) { return typeof v === 'number' ? v + o : null; }       // vyska bodu z delek muze chybet
+  // Odhad chyby mista oznaceneho v mape (m) pri priblizeni zoom: klepnuti na displej a chyba snimku. Dlazdice jsou v rade Web Mercator po 256 bodech.
+  function presnostMista(sirka, zoom) {
+    return Math.hypot(KLEPNUTI * 2 * Math.PI * 6378137 / 256 * Math.cos(sirka * Math.PI / 180) / Math.pow(2, zoom), CHYBA_SNIMKU);
+  }
+  // Kolik desetinnych mist ma u vysledku smysl ukazat, kdyz je jeho odhad chyby presnost (null = odhad neni, zamerene body).
+  function desetin(presnost) { return presnost === null || presnost < 0.1 ? 2 : presnost < 2 ? 1 : 0; }
+  // U chyby od 100 (m nebo m2) zaokrouhli vysledek na rad druhe platne cislice chyby: 974 669 pri chybe 72 728 je 975 000.
+  function zaokrouhli(v, presnost) {
+    const k = presnost !== null && presnost >= 100 ? Math.pow(10, Math.floor(Math.log10(presnost)) - 1) : 0;
+    return k ? Math.round(v / k) * k : v;
+  }
+  const NESEDI = 'Poloha se po výpadku fixu změnila. Změř bod znovu, nebo uložení výslovně potvrď.';
+  const NESEDI_DELKY = 'Délky se rozcházejí. Oprav je, nebo uložení výslovně potvrď.';
 
   // stav = { zakladny: [], body: [], mereni: [], meta: { aktualniZakladna, dalsiBod, dalsiZakladna } }
   // uloz(sklad, objekt) se vola pri kazde zmene, ktera ma prezit zavreni aplikace.
@@ -102,6 +128,10 @@
   Jadro.prototype.presnost = function (ted) { const e = this.epe; return e && ted - e.cas <= STARI_ODHADU ? e : null; };
   Jadro.prototype.druzice = function (ted) { const s = this.sats; return s && ted - s.cas <= STARI_ODHADU ? s : null; };
 
+  // Dostava rover korekce ze zakladny? Polohu zakladny cte z korekci samotnych, takze nezavisi na tom, jestli je modul umi pouzit.
+  // Rozlisi vypadek radia (false) od stavu, kdy korekce chodi, ale rover ma malo druzic (true).
+  Jadro.prototype.korekceChodi = function (ted) { return !!this.vysilana && ted - this.casVysilane <= STARI_ZAKLADNY; };
+
   // ---------- nastaveni mereni (patri k projektu, prenasi se zalohou)
   Jadro.prototype.nastaveni = function () { return Object.assign({}, NASTAVENI, this.meta.nastaveni || {}); };
   Jadro.prototype.nastav = function (zmeny) {
@@ -112,23 +142,48 @@
       n[k] = zmeny[k];
     }
     if (zmeny.bezFixu !== undefined) n.bezFixu = !!zmeny.bezFixu;
+    if (zmeny.kontrola !== undefined) n.kontrola = !!zmeny.kontrola;
     this.meta.nastaveni = n;
     this.uloz('meta', this.meta);
     return { ok: true };
   };
 
-  // Zaradi nebo vyradi jednu polohu z probihajiciho prumeru.
+  // Zaradi nebo vyradi jednu polohu z probihajiciho prumeru. Po vypadku fixu nebo dat zacina novy usek;
+  // vyrazeni pro slabou presnost nebo PDOP usek neukonci, fix pri nem trva.
   Jadro.prototype.vzorek = function (p, z, ted) {
+    const fix = z.kvalita === KVALITA_FIX;
+    if (!fix || ted - p.posledni > STARI_DAT) p.prerus = true;
+    p.posledni = ted;
     if (z.lat === null || z.vyskaEl === null || z.kvalita === 0) { p.vyrazeno.fix++; return; }
     const e = this.presnost(ted), s = this.druzice(ted);
     if (!p.bezFixu) {
-      if (z.kvalita !== KVALITA_FIX) { p.vyrazeno.fix++; return; }
+      if (!fix) { p.vyrazeno.fix++; return; }
       if (e && (e.h > p.hranH || e.v > p.hranV)) { p.vyrazeno.presnost++; return; }
       if (s && s.pdop !== null && s.pdop > p.pdopMax) { p.vyrazeno.pdop++; return; }
     }
+    if (fix && p.prerus) { if (p.vzorky.length) p.usek++; p.prerus = false; }
+    p.dobry = ted;
     p.vzorky.push({ lat: z.lat, lon: z.lon, el: z.vyskaEl, nm: z.vyskaNm, k: nazevKvality(z.kvalita), h: e ? e.h : null, v: e ? e.v : null,
-                    pdop: s ? s.pdop : null, druzic: s ? s.pouzitych : z.druzice });
+                    pdop: s ? s.pdop : null, druzic: s ? s.pouzitych : z.druzice, usek: p.usek });
   };
+
+  // Po navratu fixu muze rover naskocit o decimetry vedle (falesny fix) a sam to nepozna. Prumer kazdeho useku se proto
+  // porovna s prumerem nejdelsiho. Vrati { useku, h, v, nesedi }: nejvetsi rozdil vodorovne a ve vysce v metrech, u jedineho useku null.
+  function porovnaniUseku(vzorky) {
+    const u = [];
+    vzorky.forEach(function (x) {
+      const a = u[x.usek] || (u[x.usek] = { n: 0, lat: 0, lon: 0, el: 0 });
+      a.n++; a.lat += x.lat; a.lon += x.lon; a.el += x.el;
+    });
+    if (u.length < 2) return { useku: u.length, h: null, v: null, nesedi: false };
+    const hl = u.reduce(function (a, b) { return b.n > a.n ? b : a; }), m = geo.metryNaStupen(hl.lat / hl.n);
+    let h = 0, v = 0;
+    u.forEach(function (a) {
+      h = Math.max(h, Math.hypot((a.lat / a.n - hl.lat / hl.n) * m.sever, (a.lon / a.n - hl.lon / hl.n) * m.vychod));
+      v = Math.max(v, Math.abs(a.el / a.n - hl.el / hl.n));
+    });
+    return { useku: u.length, h: h, v: v, nesedi: h > PRAH_USEKU || v > PRAH_USEKU_V };
+  }
 
   // Porovna vysilanou polohu s aktualni zakladnou. Nikdy nic nezaklada, jen pripravi navrh.
   Jadro.prototype.vyhodnotZakladnu = function (ted) {
@@ -258,8 +313,21 @@
     this.prumer = { start: ted, konec: 0, vzorky: [], zakladna: this.meta.aktualniZakladna, vysledek: null, chyba: '',
                     bod: volby.bod || null, ucel: volby.ucel || 'bod', porovnani: null, cil: volby.cil || null,
                     bezFixu: bezFixu, doba: n.doba * 1000, minVzorku: bezFixu ? 1 : minVzorku(n.doba),
+                    cilVzorku: bezFixu ? 0 : Math.round(n.doba * VZORKU_ZA_S),     // mereni s fixem trva, dokud jich tolik nema
+                    usek: 0, prerus: false, posledni: ted, dobry: ted, kontrola: null,
                     hranH: n.hranH, hranV: n.hranV, pdopMax: n.pdopMax, vyrazeno: { fix: 0, presnost: 0, pdop: 0 } };
     return true;
+  };
+
+  // Zacne mereni znovu se stejnymi volbami. Kdyz to ted nejde (treba zrovna chybi fix), necha dosavadni mereni byt a vrati duvod.
+  Jadro.prototype.opakujPrumer = function (ted) {
+    const p = this.prumer;
+    if (!p) return { ok: false, duvod: 'Není co opakovat.' };
+    this.prumer = null;
+    const mm = this.muzeMerit(ted);
+    if (this.zacniPrumer(ted, { bod: p.bod, ucel: p.ucel, bezFixu: p.bezFixu, cil: p.cil })) return { ok: true, duvod: '' };
+    this.prumer = p;
+    return { ok: false, duvod: mm.duvod };
   };
 
   // Text o vyrazenych vzorcich: "vyřazeno 12 ze 75 (slabá přesnost 12)", nebo '' kdyz nic.
@@ -282,17 +350,36 @@
 
   Jadro.prototype.zahodPrumer = function () { this.prumer = null; };
 
-  // Vola se pravidelne; po nastavene dobe uzavre prumer a prubezne zapisuje rozpracovanou trasu.
+  // Vola se pravidelne; prubezne zapisuje rozpracovanou trasu a uzavira prumer: po nastavene dobe, kdyz je dost vzorku s fixem,
+  // jinak ceka dal, nejdele NEJDELE.
   Jadro.prototype.tik = function (ted) {
     const zz = this.zaznam;
     if (zz && zz.zmena && ted - zz.ulozeno >= ULOZENI_TRASY) { zz.zmena = false; zz.ulozeno = ted; this.uloz('trasy', zz.trasa); }
     const p = this.prumer;
-    if (!p || p.konec || ted - p.start < p.doba) return;
+    if (!p || p.konec) return;
+    const trva = ted - p.start;
+    if (trva >= p.doba && (p.vzorky.length >= p.cilVzorku || trva >= NEJDELE)) this.uzavriPrumer(ted);
+  };
+
+  // Mereni, ktere po nastavene dobe jeste ceka na dalsi vzorky, jde ukoncit rucne, kdyz jich ma aspon nejmensi pocet.
+  Jadro.prototype.lzeDokoncit = function (ted) {
+    const p = this.prumer;
+    return !!p && !p.konec && ted - p.start >= p.doba && p.vzorky.length >= p.minVzorku;
+  };
+  Jadro.prototype.dokonciPrumer = function (ted) {
+    if (!this.lzeDokoncit(ted)) return false;
+    this.uzavriPrumer(ted);
+    return true;
+  };
+
+  // Spocita vysledek z dosavadnich vzorku, nebo zapise duvod, proc nejde.
+  Jadro.prototype.uzavriPrumer = function (ted) {
+    const p = this.prumer, n = p.vzorky.length;
     p.konec = ted;
-    const n = p.vzorky.length;
     if (n < p.minVzorku) {
       const vyr = textVyrazeno(p);
-      p.chyba = (p.bezFixu ? 'Rover během měření neposlal žádnou polohu.' : 'Málo vzorků s RTK fixem (' + n + ' z nejméně ' + p.minVzorku + ').') +
+      p.chyba = (p.bezFixu ? 'Rover během měření neposlal žádnou polohu.'
+        : 'Ani za ' + NEJDELE / 60000 + ' minut se nesešlo dost vzorků s RTK fixem (' + n + ' z nejméně ' + p.minVzorku + ').') +
         (vyr ? ' Celkem ' + vyr + '.' : '') + ' Zkus to znovu.';
       return;
     }
@@ -316,36 +403,63 @@
       kval = Math.max(kval, PORADI_KVALIT.indexOf(v.k));
     });
     const vyr = p.vyrazeno.fix + p.vyrazeno.presnost + p.vyrazeno.pdop;
+    const us = kval === 0 ? porovnaniUseku(p.vzorky) : { useku: null, h: null, v: null, nesedi: false };    // useky maji smysl jen u fixu
     p.vysledek = { sirka: lat, delka: lon, vyskaEl: el - tyc, vyskaNm: nm - tyc, vyskaVytycky: tyc, vzorku: n,
                    rozptylPoloha: Math.sqrt(vh / n), rozptylVyska: Math.sqrt(vv / n),
                    odZakladny: this.vzdalenostOdZakladny(),
                    presnostH: ne ? sh / ne : null, presnostV: ne ? sv / ne : null, presnostHMax: mh, presnostVMax: mv,
                    pdopMax: pdop, druzicMin: druzic, kvalita: PORADI_KVALIT[kval], bezFixu: kval > 0,
-                   doba: p.doba / 1000, vyrazeno: vyr };
-    if (p.bod) p.porovnani = this.porovnej(p.bod, p.vysledek, p.zakladna);
+                   doba: Math.round((ted - p.start) / 100) / 10, vyrazeno: vyr,
+                   useku: us.useku, rozdilUseku: us.h, rozdilUsekuV: us.v, usekyNesedi: us.nesedi };
+    if (p.bod) {
+      p.porovnani = this.porovnej(p.bod, p.vysledek, p.zakladna);
+      p.kontrola = this.nezavislaKontrola(p.bod, Object.assign({ zakladna: p.zakladna }, p.vysledek), ted);
+    }
     if (p.cil) p.odchylka = this.odchylkaOdCile(p.cil, p.vysledek, p.zakladna);
   };
 
   Jadro.prototype.podilPrumeru = function (ted) {
     const p = this.prumer;
     if (!p) return 0;
-    return p.konec ? 1 : Math.min(1, (ted - p.start) / p.doba);
+    return p.konec ? 1 : Math.min(1, (ted - p.start) / p.doba, p.cilVzorku ? p.vzorky.length / p.cilVzorku : 1);
   };
+  // Kolik sekund mereni jeste nejmin potrva; dokud neprichazeji dobre polohy, cislo stoji.
   Jadro.prototype.zbyvaPrumeru = function (ted) {
     const p = this.prumer;
-    return !p || p.konec ? 0 : Math.max(0, Math.ceil((p.doba - (ted - p.start)) / 1000));
+    return !p || p.konec ? 0 : Math.max(0, Math.ceil((p.doba - (ted - p.start)) / 1000), Math.ceil((p.cilVzorku - p.vzorky.length) / VZORKU_ZA_S));
+  };
+  // Prubeh mereni pro obrazovku, nebo null, kdyz zadne nebezi. ceka = posledni sekundu neprisla pouzitelna poloha;
+  // prodlouzeno = nastavena doba uz uplynula; nejdele = kolik sekund zbyva do nejdelsi doby.
+  Jadro.prototype.prubeh = function (ted) {
+    const p = this.prumer;
+    if (!p || p.konec) return null;
+    return { vzorku: p.vzorky.length, cil: p.cilVzorku, zbyva: this.zbyvaPrumeru(ted), ceka: ted - p.dobry > 1000, prodlouzeno: ted - p.start >= p.doba,
+             nejdele: Math.max(0, Math.ceil((NEJDELE - (ted - p.start)) / 1000)), lzeDokoncit: this.lzeDokoncit(ted),
+             useky: p.bezFixu ? null : porovnaniUseku(p.vzorky) };
+  };
+
+  // Proc dokoncene mereni zatim nejde ulozit, nebo ''. Bod z delek se vztahuje k zakladne svych pomocnych bodu, ne k te prave vysilane;
+  // dokud ale uzivatel nerozhodl o nove zakladne, nedostane ID ani on.
+  Jadro.prototype.braniUlozeni = function (volby) {
+    const p = this.prumer, v = p.vysledek, potvrzeno = !!volby && volby.presRozdil === true;
+    if (v.neprimo ? this.stavZakladny === 'ceka' : this.stavZakladny !== 'ok' || this.meta.aktualniZakladna !== p.zakladna)
+      return v.neprimo ? 'Nejdřív rozhodni o základně.' : 'Základna se změnila, bod zaměř znovu.';
+    if (v.usekyNesedi && !potvrzeno) return NESEDI;
+    if (v.neprimo && v.neprimo.nesedi && !potvrzeno) return NESEDI_DELKY;
+    return '';
   };
 
   // Ulozi dokonceny prumer jako novy bod. Vrati { ok, id } nebo { ok: false, duvod }.
-  // volby: { kod, hodnoty } = typ bodu a hodnoty jeho poli; utvar = ID linie nebo plochy, na jejiz konec se bod pripoji, nebo 'novy'.
+  // volby: { kod, hodnoty } = typ bodu a hodnoty jeho poli; utvar = ID linie nebo plochy, na jejiz konec se bod pripoji, nebo 'novy';
+  // presRozdil = true: uzivatel potvrdil ulozeni, i kdyz se useky mereni nebo delky pasmem neshoduji.
   Jadro.prototype.ulozBod = function (popisek, poznamka, ted, volby) {
     const p = this.prumer;
     volby = volby || {};
     if (!p || !p.vysledek || p.bod || p.ucel !== 'bod') return { ok: false, duvod: 'Není co uložit.' };
     popisek = (popisek || '').trim();
     if (!popisek) return { ok: false, duvod: 'Vyplň popisek bodu.' };
-    if (this.stavZakladny !== 'ok' || this.meta.aktualniZakladna !== p.zakladna)
-      return { ok: false, duvod: 'Základna se změnila, bod zaměř znovu.' };
+    const brani = this.braniUlozeni(volby);
+    if (brani) return { ok: false, duvod: brani };
     let kod = null, hodnoty = {};
     if (volby.kod) {
       kod = this.kod(volby.kod);
@@ -411,42 +525,90 @@
   };
 
   // Soucet oprav z navazani: do jake zakladny (koren) a o kolik metru se maji posunout body dane zakladny.
+  // spolecne = v rade je navazani spoctene ze spolecnych bodu.
   Jadro.prototype.ramec = function (id) {
-    let e = 0, n = 0, u = 0, z = this.zakladna(id), kroku = 0;
+    let e = 0, n = 0, u = 0, z = this.zakladna(id), kroku = 0, spolecne = false;
     while (z && z.navazani && kroku++ < 20) {
       e += z.navazani.e; n += z.navazani.n; u += z.navazani.u;
+      spolecne = spolecne || z.navazani.zdroj === 'spolecne_body';
       z = this.zakladna(z.navazani.na);
     }
-    return { koren: z ? z.id : id, e: e, n: n, u: u };
+    return { koren: z ? z.id : id, e: e, n: n, u: u, spolecne: spolecne };
   };
 
   // Souradnice mereni po oprave z navazani zakladen. Namerene hodnoty se nemeni.
   Jadro.prototype.opravene = function (m) {
     const r = this.ramec(m.zakladna), g = geo.posunGeo(m.sirka, m.delka, 0, r.e, r.n, r.u);
-    return { sirka: g.lat, delka: g.lon, vyskaEl: m.vyskaEl + r.u, vyskaNm: m.vyskaNm + r.u, ramec: r.koren,
+    return { sirka: g.lat, delka: g.lon, vyskaEl: soucet(m.vyskaEl, r.u), vyskaNm: soucet(m.vyskaNm, r.u), ramec: r.koren,
              opraveno: r.koren !== m.zakladna, e: r.e, n: r.n, u: r.u };
+  };
+
+  // Rozdil poloh dvou mereni po oprave z navazani zakladen: o kolik lezi b na vychod, sever a vys nez a (dVyska null bez vysky).
+  Jadro.prototype.rozdilMereni = function (a, b) {
+    const x = this.opravene(a), y = this.opravene(b), m = geo.metryNaStupen(x.sirka);
+    const dn = (y.sirka - x.sirka) * m.sever, de = (y.delka - x.delka) * m.vychod;
+    return { e: de, n: dn, vodorovne: Math.hypot(dn, de), dVyska: x.vyskaEl === null ? null : soucet(y.vyskaEl, -x.vyskaEl), stejnyRamec: x.ramec === y.ramec };
   };
 
   // Posun noveho vysledku proti platnemu mereni bodu.
   Jadro.prototype.porovnej = function (bodId, vysledek, zakladnaId) {
     const stare = this.platne(bodId);
     if (!stare) return null;
-    const a = this.opravene(stare), b = this.opravene(Object.assign({ zakladna: zakladnaId }, vysledek));
-    const m = geo.metryNaStupen(a.sirka), dn = (b.sirka - a.sirka) * m.sever, de = (b.delka - a.delka) * m.vychod;
-    const vod = Math.hypot(dn, de);
-    let az = Math.atan2(de, dn) * 180 / Math.PI;
+    const r = this.rozdilMereni(stare, Object.assign({ zakladna: zakladnaId }, vysledek)), jina = stare.zakladna !== zakladnaId;
+    let az = Math.atan2(r.e, r.n) * 180 / Math.PI;
     if (az < 0) az += 360;
-    const jina = stare.zakladna !== zakladnaId;
-    return { vuci: stare.id, vodorovne: vod, azimut: az, dVyska: b.vyskaEl - a.vyskaEl, e: de, n: dn,
-             jinaZakladna: jina, navazano: !jina || a.ramec === b.ramec, velky: vod > PRAH_POSUN };
+    return { vuci: stare.id, vodorovne: r.vodorovne, azimut: az, dVyska: r.dVyska, e: r.e, n: r.n,
+             jinaZakladna: jina, navazano: !jina || r.stejnyRamec, velky: r.vodorovne > PRAH_POSUN };
   };
 
-  // Ulozi dokoncene znovuzamereni jako platne mereni bodu; dosavadni platne jde do historie.
-  Jadro.prototype.ulozZnovu = function (ted) {
+  // ---------- kontrolni mereni
+  // Kdyz je cele mereni v jednom falesnem fixu, uvnitr mereni to poznat nejde. Odhali to az druhe mereni po hodine nebo pozdeji.
+  // Zakladny se daji porovnat, kdyz jsou stejne nebo svazane jinak nez pres spolecne body: takove navazani by rozdil,
+  // ktery ma kontrola odhalit, samo zmensilo.
+  Jadro.prototype.srovnatelne = function (a, b) {
+    if (a === b) return true;
+    const x = this.ramec(a), y = this.ramec(b);
+    return x.koren === y.koren && !x.spolecne && !y.spolecne;
+  };
+  // Najde v historii bodu mereni, ktere nezavisle kontroluje mereni x z casu cas (ms). Shodne ma prednost, jinak nejblizsi.
+  // Vrati { id, cas, odstup (ms), vodorovne, dVyska, sedi }, nebo null.
+  Jadro.prototype.nezavislaKontrola = function (bodId, x, cas) {
+    const ja = this;
+    let nej = null;
+    if (!spolehlive(x)) return null;
+    this.mereni.forEach(function (m) {
+      if (m.bod !== bodId || m === x || !spolehlive(m)) return;
+      const odstup = Math.abs(Date.parse(m.cas) - cas);
+      if (!(odstup >= KONTROLA_PO) || !ja.srovnatelne(m.zakladna, x.zakladna)) return;
+      const r = ja.rozdilMereni(m, x), sedi = r.vodorovne <= PRAH_USEKU && Math.abs(r.dVyska) <= PRAH_USEKU_V;
+      if (!nej || (sedi && !nej.sedi) || (sedi === nej.sedi && r.vodorovne < nej.vodorovne))
+        nej = { id: m.id, cas: m.cas, odstup: odstup, vodorovne: r.vodorovne, dVyska: r.dVyska, sedi: sedi };
+    });
+    return nej;
+  };
+  // Stav bodu: 'overeno' | 'nesedi' | 'zkontrolovat' (hodina uplynula) | 'ceka' (jeste neuplynula) |
+  // '' (bod bez fixu, vrchol trasy nebo bod z delek pasmem: kontrola nema smysl). od = cas (ms), od ktereho kontrola plati.
+  Jadro.prototype.kontrolaBodu = function (id, ted) {
+    const b = this.bod(id), x = this.platne(id);
+    if (!b || !x || b.zTrasy || x.bezFixu || x.neprimo) return { stav: '', od: null, kontrola: null };
+    const cas = Date.parse(x.cas), k = this.nezavislaKontrola(id, x, cas);
+    return { stav: k ? (k.sedi ? 'overeno' : 'nesedi') : ted - cas >= KONTROLA_PO ? 'zkontrolovat' : 'ceka', od: cas + KONTROLA_PO, kontrola: k };
+  };
+  // Body, ktere jde s aktualni zakladnou zkontrolovat a jeste overene nejsou, nejblizsi k roveru napred.
+  Jadro.prototype.keKontrole = function (ted) {
+    const ja = this, r = this.polohaRoveru(ted), z = this.meta.aktualniZakladna;
+    return this.body.map(function (b) { return { id: b.id, popisek: b.popisek, stav: ja.kontrolaBodu(b.id, ted).stav, vzdalenost: null }; })
+      .filter(function (x) { return (x.stav === 'zkontrolovat' || x.stav === 'nesedi') && ja.srovnatelne(ja.platne(x.id).zakladna, z); })
+      .map(function (x) { if (r) x.vzdalenost = vypocty.mezi(r, ja.polohaBodu(x.id)).vodorovne; return x; })
+      .sort(function (a, b) { return a.vzdalenost === null ? 0 : a.vzdalenost - b.vzdalenost; });
+  };
+
+  // Ulozi dokoncene znovuzamereni jako platne mereni bodu; dosavadni platne jde do historie. volby.presRozdil viz ulozBod.
+  Jadro.prototype.ulozZnovu = function (ted, volby) {
     const p = this.prumer, ja = this;
     if (!p || !p.vysledek || !p.bod) return { ok: false, duvod: 'Není co uložit.' };
-    if (this.stavZakladny !== 'ok' || this.meta.aktualniZakladna !== p.zakladna)
-      return { ok: false, duvod: 'Základna se změnila, bod zaměř znovu.' };
+    const brani = this.braniUlozeni(volby);
+    if (brani) return { ok: false, duvod: brani };
     const cas = new Date(ted).toISOString();
     this.mereniBodu(p.bod).forEach(function (m) { if (m.platne) { m.platne = false; ja.uloz('mereni', m); } });
     const mer = Object.assign({ id: p.bod + '_' + p.zakladna, bod: p.bod, zakladna: p.zakladna, cas: cas, platne: true }, p.vysledek);
@@ -458,13 +620,120 @@
     return { ok: true, id: mer.id };
   };
 
+  // ---------- neprime zamereni: bod, na kterem rover nema fix, se spocita z delek, ktere uzivatel zmeril pasmem od pomocnych bodu a zadal rucne
+  // Pomocny bod musi byt primo zmereny s fixem. Vrchol trasy (jedina poloha) ani dalsi bod z delek jim byt nesmi.
+  Jadro.prototype.jePomocny = function (id) { const b = this.bod(id), m = this.platne(id); return !!b && !!m && spolehlive(m) && !b.zTrasy; };
+  // Body pouzitelne jako pomocne pro zamereni bodu 'krome' (nebo noveho bodu), naposledy zmerene napred.
+  Jadro.prototype.pomocneBody = function (krome) {
+    const ja = this;
+    return this.body.filter(function (b) { return b.id !== krome && ja.jePomocny(b.id); })
+      .sort(function (a, b) { return ja.platne(a.id).cas < ja.platne(b.id).cas ? 1 : -1; });
+  };
+
+  // Ktere ze dvou mist lezi na vybrane strane; -1 = vyber chybi nebo neurci prave jedno. Strana se vztahuje k dvojici bodu, pro kterou ji uzivatel vybral:
+  // po pridani dalsi delky muze vypocet mista popisovat podle jine dvojice a slovo 'vlevo' by samo ukazalo na opacne misto.
+  function naStrane(reseni, body, strana) {
+    const najdi = function (id) { return body.find(function (b) { return b.id === id; }); }, a = strana ? najdi(strana.od) : null, b = strana ? najdi(strana.k) : null;
+    if (!a || !b) return -1;
+    const sedi = reseni.map(function (r) { return (delky.odPrimky(a, b, r) > 0) === (strana.kde === 'vlevo'); });
+    return sedi[0] === sedi[1] ? -1 : sedi.indexOf(true);
+  }
+
+  // Spocita bod z delek. Nic neuklada, vola se pri kazde zmene zadani.
+  // vstup: { zpusob: 'delky' | 'primka', radky: [{ bod: 'P4', pasmo: delka v metrech nebo null }], bod: ID znovu zamerovaneho bodu nebo null,
+  //   obvod: obvod kmene v metrech nebo null (delky jsou zmerene ke kure), prevyseni: o kolik lezi bod vys nez prvni pomocny bod nebo null,
+  //   sikme: true = delky jsou zmerene sikmo po svahu, kde: 'mezi' | 'za_druhym' | 'za_prvnim' (jen primka),
+  //   strana: { kde: 'vlevo' | 'vpravo', od, k } nebo null; plati pri pohledu od pomocneho bodu 'od' k bodu 'k' }
+  // Vrati { ok: false, duvod, neuplne }, nebo { ok, zakladna, stred, od, k, body, reseni, vybrane, vysledek, upozorneni }: body a reseni maji souradnice
+  // x, y v rovine kolem stredu, vysledek je hotove mereni k ulozeni (null, dokud neni vybrana strana).
+  Jadro.prototype.vypocetNeprimo = function (vstup) {
+    const ja = this, primka = vstup.zpusob === 'primka', ne = function (duvod, neuplne) { return { ok: false, duvod: duvod, neuplne: !!neuplne }; };
+    const zadane = (vstup.radky || []).slice(0, primka ? 2 : 4).filter(function (r) { return r.bod || r.pasmo !== null; });
+    const radky = zadane.filter(function (r) { return r.bod && (primka || r.pasmo !== null); });
+    const maPrev = vstup.prevyseni !== null && vstup.prevyseni !== undefined, upozorneni = [];
+    for (let i = 0; i < radky.length; i++) {
+      const r = radky[i];
+      if (radky.findIndex(function (x) { return x.bod === r.bod; }) !== i) return ne(r.bod + ' je zadaný dvakrát.');
+      if (r.bod === vstup.bod || !this.jePomocny(r.bod)) return ne(r.bod + ' nemůže být pomocný bod. Potřebuje vlastní měření s RTK fixem.');
+      if (r.pasmo !== null && !vRozsahu(r.pasmo, delky.ROZSAH)) return ne('Délka od ' + r.bod + ' musí být 0,05 až 100 m. Zadává se v metrech.');
+    }
+    if (radky.length < 2) return ne(primka ? 'Vyber dva pomocné body, které určují přímku.' : 'Vyber aspoň dva pomocné body a zadej k nim délky.', true);
+    if (primka && radky.every(function (r) { return r.pasmo === null; })) return ne('Zadej délku aspoň od jednoho z bodů.', true);
+    if (maPrev && !vRozsahu(vstup.prevyseni, [-100, 100])) return ne('Převýšení musí být −100 až 100 m.');
+    if (vstup.sikme && !maPrev) return ne('U délek po svahu zadej převýšení bodu proti ' + radky[0].bod + '.', true);
+    if (vstup.obvod !== null && vstup.obvod !== undefined && !vRozsahu(vstup.obvod, [0.05, 15])) return ne('Obvod kmene musí být 5 až 1500 cm.');
+    const polohy = radky.map(function (r) { return ja.polohaBodu(r.bod); }), jiny = polohy.find(function (p) { return p.ramec !== polohy[0].ramec; });
+    if (jiny) return ne(polohy[0].id + ' a ' + jiny.id + ' jsou zaměřené s různými základnami, které nejsou navázané.');
+    const stred = vypocty.teziste(polohy), xy = vypocty.rovina(polohy, stred), kmen = vstup.obvod ? delky.polomer(vstup.obvod) : 0, body = [];
+    for (let i = 0; i < radky.length; i++) {
+      let d = radky[i].pasmo;
+      if (d !== null && vstup.sikme) d = delky.vodorovna(d, polohy[0].vyskaEl + vstup.prevyseni - polohy[i].vyskaEl);
+      if (radky[i].pasmo !== null && d === null) return ne('Převýšení je větší než délka od ' + radky[i].bod + '.');
+      body.push({ id: radky[i].bod, x: xy[i].x, y: xy[i].y, d: d === null ? null : d + kmen, presnost: polohy[i].presnostH });
+    }
+    const v = primka ? delky.naPrimce(body[0], body[1], vstup.kde || 'mezi') : delky.protnuti(body);
+    if (!v.ok) return v;
+    zadane.forEach(function (r) { if (radky.indexOf(r) < 0) upozorneni.push(r.bod ? 'K bodu ' + r.bod + ' chybí délka, nepočítá se.' : 'Délka bez pomocného bodu se nepočítá.'); });
+    radky.forEach(function (r) { if (ja.kontrolaBodu(r.bod, 0).stav === 'nesedi') upozorneni.push('Kontrolní měření bodu ' + r.bod + ' nesedí, může ležet jinde.'); });
+    const m0 = this.platne(radky[0].bod), zakladna = m0.zakladna;
+    v.reseni.forEach(function (r) { Object.assign(r, vypocty.zRoviny(stred, r.x, r.y)); });
+    const vybrane = v.reseni.length === 1 ? 0 : naStrane(v.reseni, body, vstup.strana);
+    const ven = { ok: true, zakladna: zakladna, stred: stred, od: v.od, k: v.k, body: body, reseni: v.reseni, vybrane: vybrane < 0 ? null : vybrane, vysledek: null, upozorneni: upozorneni };
+    if (vybrane < 0) return ven;
+    // souradnice se ukladaji jako u kazdeho mereni: vuci zakladne, bez opravy z navazani
+    const r = v.reseni[vybrane], o = this.ramec(zakladna), g = geo.posunGeo(r.sirka, r.delka, 0, -o.e, -o.n, 0), z = this.zakladna(zakladna);
+    const el = maPrev ? m0.vyskaEl + vstup.prevyseni : null;
+    ven.vysledek = { sirka: g.lat, delka: g.lon, vyskaEl: el, vyskaNm: el === null ? null : m0.vyskaNm + vstup.prevyseni, vyskaVytycky: 0, vzorku: 0, rozptylPoloha: null, rozptylVyska: null,
+      odZakladny: z ? geo.vzdalenost(z, geo.geoNaEcef(g.lat, g.lon, el === null ? m0.vyskaEl : el)) : null,
+      presnostH: r.presnost, presnostV: null, presnostHMax: null, presnostVMax: null, pdopMax: null, druzicMin: null, kvalita: 'neprimo', bezFixu: false,
+      doba: 0, vyrazeno: 0, useku: null, rozdilUseku: null, rozdilUsekuV: null, usekyNesedi: false,
+      neprimo: { zpusob: primka ? 'primka' : 'delky', kde: primka ? vstup.kde || 'mezi' : null,
+        pomocne: radky.map(function (x, i) { return { bod: x.bod, mereni: ja.platne(x.bod).klic, pasmo: x.pasmo, zbytek: r.zbytky[i] }; }),
+        obvod: vstup.obvod || null, sikme: !!vstup.sikme, prevyseni: maPrev ? vstup.prevyseni : null,
+        strana: primka ? null : { kde: r.strana, od: v.od, k: v.k }, uhel: r.uhel, neshoda: r.neshoda, nesedi: r.nesedi } };
+    return ven;
+  };
+
+  Jadro.prototype.muzeNeprimo = function () {
+    if (this.prumer) return { ok: false, duvod: 'Měření už běží.' };
+    if (this.stavZakladny === 'ceka') return { ok: false, duvod: 'Nejdřív rozhodni o základně.' };
+    return { ok: true, duvod: '' };
+  };
+  // Pripravi bod z delek k ulozeni stejne, jako by dobehlo mereni: dal se uklada pres ulozBod nebo ulozZnovu.
+  Jadro.prototype.pripravNeprimo = function (ted, vstup) {
+    const mm = this.muzeNeprimo();
+    if (!mm.ok) return mm;
+    if (vstup.bod && !this.bod(vstup.bod)) return { ok: false, duvod: 'Bod neexistuje.' };
+    const v = this.vypocetNeprimo(vstup);
+    if (!v.ok) return v;
+    if (!v.vysledek) return { ok: false, duvod: 'Vyber, na které straně bod leží.' };
+    this.prumer = { start: ted, konec: ted, vzorky: [], zakladna: v.zakladna, vysledek: v.vysledek, chyba: '', bod: vstup.bod || null, ucel: 'bod', cil: null,
+                    porovnani: vstup.bod ? this.porovnej(vstup.bod, v.vysledek, v.zakladna) : null, bezFixu: false, neprimo: true, kontrola: null,
+                    vyrazeno: { fix: 0, presnost: 0, pdop: 0 } };
+    return { ok: true, duvod: '' };
+  };
+  // Zadani, ze ktereho ulozene mereni vzniklo (pro upravu delek a prepocet), nebo null u primeho mereni.
+  Jadro.prototype.vstupNeprimo = function (m) {
+    const n = m && m.neprimo;
+    return !n ? null : { zpusob: n.zpusob, kde: n.kde, bod: m.bod, radky: n.pomocne.map(function (p) { return { bod: p.bod, pasmo: p.pasmo }; }),
+      obvod: n.obvod, prevyseni: n.prevyseni, sikme: n.sikme, strana: n.strana };
+  };
+  // Pomocny bod mohl byt mezitim znovu zameren. Vrati { zmena, posun: o kolik metru by se bod po prepoctu posunul (null, kdyz ho z nich uz
+  // spocitat nejde nebo jsou zamerene s nenavazanou zakladnou) }.
+  Jadro.prototype.prepocetNeprimo = function (m) {
+    const ja = this, zmena = m.neprimo.pomocne.some(function (p) { const x = ja.platne(p.bod); return !x || x.klic !== p.mereni; });
+    const v = this.vypocetNeprimo(this.vstupNeprimo(m)), o = this.opravene(m);
+    // ze dvou mist plati to, ktere je bliz ulozene poloze
+    return { zmena: zmena, posun: v.ok && this.ramec(v.zakladna).koren === o.ramec ? Math.min.apply(null, v.reseni.map(function (r) { return vypocty.mezi(o, { sirka: r.sirka, delka: r.delka, vyskaEl: null }).vodorovne; })) : null };
+  };
+
   // Navrh navazani zakladny odId na zakladnu naId pres body zmerene s obema.
   Jadro.prototype.navrhNavazani = function (odId, naId) {
     const ja = this, body = [];
     this.body.forEach(function (b) {
       const mm = ja.mereniBodu(b.id);                    // nejnovejsi napred
-      // mereni bez fixu se k navazani zakladen nepouziva
-      const a = mm.find(function (m) { return m.zakladna === odId && !m.bezFixu; }), c = mm.find(function (m) { return m.zakladna === naId && !m.bezFixu; });
+      // mereni bez fixu, mereni s neshodou useku a bod z delek pasmem se k navazani zakladen nepouziva
+      const a = mm.find(function (m) { return m.zakladna === odId && spolehlive(m); }), c = mm.find(function (m) { return m.zakladna === naId && spolehlive(m); });
       if (!a || !c) return;
       const m = geo.metryNaStupen(a.sirka);
       body.push({ bod: b.id, popisek: b.popisek, e: (c.delka - a.delka) * m.vychod, n: (c.sirka - a.sirka) * m.sever, u: c.vyskaEl - a.vyskaEl });
@@ -594,9 +863,52 @@
     m.presnost = a.presnostH !== null && b.presnostH !== null ? Math.hypot(a.presnostH, b.presnostH) : null;
     m.presnostVyska = a.presnostV !== null && b.presnostV !== null ? Math.hypot(a.presnostV, b.presnostV) : null;
     m.bezFixu = a.bezFixu || b.bezFixu;
+    m.zMapy = !!(a.zMapy || b.zMapy);
     // body ze zakladen, ktere spolu nejsou navazane, mohou byt vuci sobe posunute az o metry
     m.nenavazano = a.ramec !== null && b.ramec !== null && a.ramec !== b.ramec;
     return m;
+  };
+
+  // ---------- mereni v mape: docasne, nic se neuklada
+  // misto = { bod: 'P3' } (zamereny bod), nebo { sirka, delka, presnost } (misto oznacene v mape). Misto z mapy neni zamereny bod: nema ID ani vysku.
+  Jadro.prototype.polohaMista = function (misto) {
+    if (misto.bod) return this.polohaBodu(misto.bod);
+    return { id: null, sirka: misto.sirka, delka: misto.delka, vyskaEl: null, ramec: null, bezFixu: false, kvalita: null,
+             presnostH: misto.presnost, presnostV: null, zMapy: true };
+  };
+  // Vzdalenost po lomene care (typ 'vzdalenost'), nebo vymera a obvod (typ 'plocha') pres oznacena mista v danem poradi.
+  // Vrati { bodu, zMapy (kolik je z mapy), dost, delka (u plochy obvod), useky: [{ delka, presnost }], vymera, krizi, presnost (delky, nebo vymery), chybaObvodu,
+  //         bezFixu, nenavazano, posun (o kolik muzou byt zamerene body vedle proti mape), zakladna (ktere se to tyka), mezi (jen u dvou mist), ulozit }.
+  Jadro.prototype.vypocetMapy = function (typ, mista) {
+    const ja = this, p = mista.map(function (m) { return ja.polohaMista(m); }).filter(function (x) { return x; });
+    const n = p.length, plocha = typ === 'plocha', uzavrena = plocha && n > 2, xy = vypocty.rovina(p), ramce = [];
+    p.forEach(function (x) { if (x.ramec !== null && ramce.indexOf(x.ramec) < 0) ramce.push(x.ramec); });
+    const v = { typ: typ, bodu: n, zMapy: p.filter(function (x) { return x.zMapy; }).length, dost: n >= (plocha ? 3 : 2), delka: 0, useky: [], vymera: null,
+                krizi: uzavrena && vypocty.krizi(xy), presnost: null, chybaObvodu: null, bezFixu: p.some(function (x) { return x.bezFixu; }), nenavazano: ramce.length > 1,
+                posun: 0, zakladna: null, mezi: null, ulozit: false };
+    if (v.zMapy && v.zMapy < n) {
+      // zamerene body sedi na mapu jen tak presne, jak je znama absolutni poloha jejich zakladny
+      const volna = ramce.find(function (r) { const z = ja.zakladna(r); return !z || z.zpusob !== 'znamy_bod'; });
+      if (volna) { v.posun = CHYBA_ZAKLADNY; v.zakladna = volna; }
+    }
+    // Zamereny bod bez odhadu presnosti: mezi samymi zamerenymi body odhad neni, vedle mista z mapy je jeho chyba zanedbatelna.
+    const chyba = function (idx, vymera) {
+      const q = idx.map(function (i) { return p[i]; });
+      if (q.some(function (x) { return x.presnostH === null; }) && !q.some(function (x) { return x.zMapy; })) return null;
+      const b = idx.map(function (i) { return xy[i]; }), h = q.map(function (x) { return x.presnostH || 0; }), zamerene = q.map(function (x) { return !x.zMapy; });
+      return vymera ? vypocty.chybaVymery(b, h, zamerene, v.posun) : vypocty.chybaDelky(b, h, uzavrena, zamerene, v.posun);
+    };
+    const vse = p.map(function (x, i) { return i; }), useku = uzavrena ? n : Math.max(0, n - 1);
+    for (let i = 0; i < useku; i++) {
+      const k = (i + 1) % n, d = vypocty.mezi(p[i], p[k]).vodorovne;
+      v.delka += d;
+      v.useky.push({ delka: d, presnost: chyba([i, k], false) });
+    }
+    if (plocha && v.dost && !v.krizi) { v.vymera = vypocty.plocha(xy); v.presnost = chyba(vse, true); }
+    if (v.dost) { if (plocha) v.chybaObvodu = chyba(vse, false); else v.presnost = chyba(vse, false); }
+    if (!plocha && n === 2) v.mezi = this.vypocetMezi(p[0], p[1]);
+    v.ulozit = v.dost && !v.zMapy;          // linie a plochy se skladaji jen ze zamerenych bodu
+    return v;
   };
 
   // ---------- linie a plochy: utvar odkazuje na body, delky a vymera se pocitaji vzdy znovu z jejich platnych mereni
@@ -904,8 +1216,8 @@
       return { cil: c, vzdalenost: r ? vytyceni.odchylka(r, { sirka: c.sirka, delka: c.delka, vyskaEl: c.vyska }).vodorovne : null };
     }).sort(function (a, b) { return a.vzdalenost === null ? 0 : a.vzdalenost - b.vzdalenost; });
   };
-  // Bod se smi pouzit jako stanoviste zakladny jen s merenim s fixem.
-  Jadro.prototype.muzeBytStanoviste = function (bodId) { const m = this.platne(bodId); return !!m && !m.bezFixu; };
+  // Bod se smi pouzit jako stanoviste zakladny jen s primym merenim s fixem, jehoz useky se shoduji.
+  Jadro.prototype.muzeBytStanoviste = function (bodId) { const m = this.platne(bodId); return !!m && spolehlive(m); };
 
   // Jak dlouho jeste data v zarizeni zustanou. Pocita se od posledniho mereni (bez mereni od posledniho potvrzeni zakladny),
   // pripadne od odkladu, ktery uzivatel potvrdil. Jadro samo nic nemaze, jen hlasi stav.
@@ -930,7 +1242,8 @@
   };
 
   const api = { Jadro: Jadro, NASTAVENI: NASTAVENI, ROZSAHY: ROZSAHY, NASTAVENI_TRASY: NASTAVENI_TRASY, ROZSAHY_TRASY: ROZSAHY_TRASY,
-    STARI_ODHADU: STARI_ODHADU, minVzorku: minVzorku, nazevKvality: nazevKvality, DOBA_UCHOVANI: DOBA_UCHOVANI, PRAH_POSUN: PRAH_POSUN, PRAH_NESHODA: PRAH_NESHODA, PRAH_OVERENI: PRAH_OVERENI, PRAH_ZAKLADNA: PRAH_ZAKLADNA, DOBA_PRUMERU: DOBA_PRUMERU, MIN_VZORKU: MIN_VZORKU, STARI_DAT: STARI_DAT };
+    PRAH_USEKU: PRAH_USEKU, PRAH_USEKU_V: PRAH_USEKU_V, NEJDELE: NEJDELE, KONTROLA_PO: KONTROLA_PO,
+    STARI_ODHADU: STARI_ODHADU, STARI_ZAKLADNY: STARI_ZAKLADNY, minVzorku: minVzorku, nazevKvality: nazevKvality, presnostMista: presnostMista, desetin: desetin, zaokrouhli: zaokrouhli, CHYBA_SNIMKU: CHYBA_SNIMKU, DOBA_UCHOVANI: DOBA_UCHOVANI, PRAH_POSUN: PRAH_POSUN, PRAH_NESHODA: PRAH_NESHODA, PRAH_OVERENI: PRAH_OVERENI, PRAH_ZAKLADNA: PRAH_ZAKLADNA, DOBA_PRUMERU: DOBA_PRUMERU, MIN_VZORKU: MIN_VZORKU, STARI_DAT: STARI_DAT };
   root.RTK = root.RTK || {};
   root.RTK.jadro = api;
   if (typeof module !== 'undefined') module.exports = api;

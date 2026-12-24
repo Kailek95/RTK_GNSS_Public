@@ -10,6 +10,9 @@
     'fix': 'Stálý RTK fix',
     'nabeh': 'Náběh: bez korekcí → float → fix',
     'vypadek': 'Výpadky fixu (12 s fix, 8 s float)',
+    'malo-druzic': 'Málo družic na roveru, korekce chodí (15 s fix, 15 s bez RTK, 10 s bez polohy)',
+    'pod-stromem': 'Pod stromem: fix jen na chvíle (3 s fix, 7 s float)',
+    'falesny-fix': 'Falešný fix: po výpadku naskočí o 30 cm vedle (8 s správně, 3 s float, 6 s vedle, 3 s float)',
     'chuze': 'Chůze 0,5 m/s na sever',
     'zakladna-nova': 'Základna se po 30 s přesune o 5 m',
     'zakladna-znama': 'Základna se střídá mezi dvěma místy po 30 s',
@@ -60,8 +63,8 @@
     else if (kvalita === 5) { h = r(0.10, 0.30); v = r(0.15, 0.40); }
     else { h = r(1.5, 3.0); v = r(2.0, 4.0); }
     const n = h * 0.75, e = Math.sqrt(h * h - n * n);
-    ven.push(nmea.sestav('PQTMEPE,2,' + [n, e, v, h, Math.hypot(h, v)].map(function (x) { return x.toFixed(3); }).join(',')));
-    const mez = kvalita === 4 ? 10 : kvalita === 5 ? 30 : 91;     // pouzite jsou druzice nad touto vyskou
+    if (kvalita > 0) ven.push(nmea.sestav('PQTMEPE,2,' + [n, e, v, h, Math.hypot(h, v)].map(function (x) { return x.toFixed(3); }).join(',')));
+    const mez = kvalita === 4 ? 10 : kvalita === 5 ? 30 : kvalita === 1 && this.scenar === 'malo-druzic' ? 63 : 91;     // pouzite jsou druzice nad touto vyskou
     const sys = {};
     nmea.SYSTEMY.forEach(function (x) { sys[x] = [0, 0]; });
     OBLOHA.forEach(function (d) { sys[d[0]][1]++; if (d[2] > mez) sys[d[0]][0]++; });
@@ -89,8 +92,16 @@
     let kvalita = 4;
     if (s === 'nabeh') kvalita = sek < 8 ? 1 : sek < 20 ? 5 : 4;
     if (s === 'vypadek') kvalita = (sek % 20) < 12 ? 4 : 5;
+    const maloDruzic = s === 'malo-druzic';
+    if (maloDruzic) kvalita = (sek % 40) < 15 ? 4 : (sek % 40) < 30 ? 1 : 0;
+    if (s === 'pod-stromem') kvalita = (sek % 10) < 3 ? 4 : 5;
     // sum = velikost chveni polohy v metrech
     let lat = START.lat, lon = START.lon;
+    if (s === 'falesny-fix') {                    // rover hlasi fix v 0. az 8. a v 11. az 17. s, ten druhy je o 30 cm na vychod
+      const d = sek % 20;
+      kvalita = d < 8 || (d >= 11 && d < 17) ? 4 : 5;
+      if (d >= 11) lon += 0.30 / M_LON;
+    }
     if (s === 'chuze') lat += sek * 0.5 / M_LAT;
     if (s === 'obdelnik') {                       // 1 m/s po obvodu 20 x 10 m (60 s na kolo), ve 25. az 30. s kola bez fixu
       const d = sek % 60;
@@ -100,20 +111,21 @@
       if (d >= 25 && d < 30) kvalita = 5;
     }
     if (s === 'k-cili') { const k = Math.min(1, sek / 20); lat += (CIL.sirka - START.lat) * k; lon += (CIL.delka - START.lon) * k; }
-    const sum = kvalita === 4 ? 0.004 : kvalita === 5 ? 0.15 : 1.5;
+    const sum = kvalita === 4 ? (s === 'pod-stromem' ? 0.012 : 0.004) : kvalita === 5 ? 0.15 : 1.5;
     lat += this.nahoda() * sum / 111200;
     lon += this.nahoda() * sum / 72900;
     const vyska = 287.42 + this.nahoda() * sum * 1.5;
     const hh = Math.floor(sek / 3600) % 24, mm = Math.floor(sek / 60) % 60, ss = (sek % 60);
     const cas = String(hh).padStart(2, '0') + String(mm).padStart(2, '0') + ss.toFixed(2).padStart(5, '0');
-    ven.push(nmea.sestav(['GNGGA', cas, minuty(lat, 2), 'N', minuty(lon, 3), 'E', kvalita,
-      kvalita === 4 ? 31 : kvalita === 5 ? 19 : 12, kvalita === 4 ? '0.6' : '0.9', vyska.toFixed(2), 'M', '44.30', 'M',
+    if (kvalita === 0) ven.push(nmea.sestav('GNGGA,' + cas + ',,,,,0,02,,,M,,M,,'));
+    else ven.push(nmea.sestav(['GNGGA', cas, minuty(lat, 2), 'N', minuty(lon, 3), 'E', kvalita,
+      kvalita === 4 ? 31 : kvalita === 5 ? 19 : maloDruzic ? 5 : 12, kvalita === 4 ? '0.6' : '0.9', vyska.toFixed(2), 'M', '44.30', 'M',
       kvalita === 1 ? '' : (kvalita === 4 ? '0.8' : '1.6'), kvalita === 1 ? '' : '0000'].join(',')));
     if (Math.floor(sek) !== this.sek) {
       this.sek = Math.floor(sek);
       this.kvalitaVety(this.sek, kvalita, s === 'presnost' && (sek % 20) >= 12, s === 'pdop', ven);
     }
-    if (kvalita !== 1 && t - this.posledniZakladna >= 5000) {     // bez korekci rover polohu zakladny nezna
+    if ((kvalita !== 1 || maloDruzic) && t - this.posledniZakladna >= 5000) {     // bez korekci rover polohu zakladny nezna
       this.posledniZakladna = t;
       let b = ZAKLADNA_A.slice();
       if (s === 'zakladna-nova' && sek >= 30) b = ZAKLADNA_B.slice();

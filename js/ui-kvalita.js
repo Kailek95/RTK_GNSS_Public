@@ -5,7 +5,7 @@
   const R = window.RTK, app = R.app, $ = app.$, U = R.upozorneni;
   const KLIC = 'rtk-body-upozorneni';
   const BARVY = { G: '#1F6B45', R: '#B91C1C', E: '#2563EB', C: '#B45309', J: '#7C3AED' };
-  const KVALITY = { 'fix': 'RTK fix', 'float': 'float', 'dgps': 'DGPS', 'bez korekci': 'bez korekcí' };
+  const KVALITY = { 'fix': 'RTK fix', 'float': 'float', 'dgps': 'DGPS', 'bez korekci': 'bez korekcí', 'neprimo': 'pásmem' };
   const NS = 'http://www.w3.org/2000/svg';
   const hlidac = new U.Hlidac();
   let nast = U.vychozi(), ctx = null, zamek = null, zamekCeka = false, trvaly = null, kreslenaObloha = -1;
@@ -79,7 +79,7 @@
   function hlidej(ted) {
     const j = app.jadro, g = j.gga;
     const nove = hlidac.vyhodnot({ zdroj: !!app.zdroj, odpojeno: app.odpojeno, posledniData: app.posledniData,
-      kvalita: g ? g.kvalita : null, stariKorekci: g ? g.stariKorekci : null, zakladnaCeka: j.stavZakladny === 'ceka' }, ted)
+      kvalita: g ? g.kvalita : null, stariKorekci: g ? g.stariKorekci : null, korekceChodi: j.korekceChodi(ted), zakladnaCeka: j.stavZakladny === 'ceka' }, ted)
       .filter(function (t) { return nast.udalosti[t]; });
     if (nove.length) { const d = U.UDALOSTI[nove[0]]; app.vibruj(d.vibrace); app.zahraj(d.tony); }
     const trva = hlidac.trva().filter(function (t) { return nast.udalosti[t]; });
@@ -139,7 +139,7 @@
   function kresliNastaveni() {
     const n = app.jadro.nastaveni();
     $('nastHranH').value = +(n.hranH * 100).toFixed(1); $('nastHranV').value = +(n.hranV * 100).toFixed(1);
-    $('nastDoba').value = n.doba; $('nastPdop').value = n.pdopMax; $('nastBezFixu').checked = n.bezFixu;
+    $('nastDoba').value = n.doba; $('nastPdop').value = n.pdopMax; $('nastBezFixu').checked = n.bezFixu; $('nastKontrola').checked = n.kontrola;
   }
 
   app.zapojeni = (app.zapojeni || []).concat(function () {
@@ -153,9 +153,9 @@
     kresliNastaveni();
     $('nastUlozit').addEventListener('click', function () {
       const c = function (id) { return Number(String($(id).value).replace(',', '.')); };
-      const v = j.nastav({ hranH: c('nastHranH') / 100, hranV: c('nastHranV') / 100, doba: c('nastDoba'), pdopMax: c('nastPdop'), bezFixu: $('nastBezFixu').checked });
+      const v = j.nastav({ hranH: c('nastHranH') / 100, hranV: c('nastHranV') / 100, doba: c('nastDoba'), pdopMax: c('nastPdop'), bezFixu: $('nastBezFixu').checked, kontrola: $('nastKontrola').checked });
       $('nastHlaska').textContent = v.ok ? 'Uloženo.' + ($('nastBezFixu').checked ? ' Měření bez fixu je povolené; každé se potvrzuje zvlášť.' : '') : v.duvod;
-      kresliNastaveni(); app.kresli();
+      kresliNastaveni(); app.zmena(); app.kresli();
     });
 
     // nastaveni upozorneni se uklada hned a jen v tomto zarizeni
